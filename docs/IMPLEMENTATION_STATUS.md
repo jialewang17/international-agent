@@ -1,10 +1,10 @@
 # ChinaStory Agent — 实现状态与开发交接说明
 
-> 更新时间：2026-11-30
+> 更新时间：2026-12-01
 > 代码库：仓库根目录 `international-agent-main/`（下文路径均相对仓库根）
 > 分支 / HEAD：`feat/live-ground-integration` @ `976a979`
 > Git 状态：**112 项文件级变更（34 M + 13 D + 65 ??），尚未 commit**（本文件不声称存在新的 Commit / Release / Tag）
-> 测试基线：**831 passed**（隔离全量，0 failed / 0 skipped / 0 warnings；其中 KG Reader 50 项）
+> 测试基线：**913 passed**（隔离全量，0 failed / 0 skipped / 0 warnings；其中 KG Reader 50 项）
 
 本文件只描述**当前工作区真实状态**：哪些能力已接入 HTTP 调用链、哪些只是独立模块、哪些只有离线替身测试、哪些完全未接入。任何「看起来完整」的描述都不应替代这里的边界说明。
 
@@ -65,7 +65,7 @@ v2.1 六阶段 `Define → Ground → Plan → Create → Revise & Audit → App
 ### 离线回归（本轮）
 
 - 命令：`python scripts/run_offline_tests.py`
-- 结果：**831 passed**，0 failed / 0 skipped / 0 warnings
+- 结果：**913 passed**，0 failed / 0 skipped / 0 warnings
 - 保证：模型 Key 进程内置空、`GATE_B_ENABLE_LIVE=0`、无外部数据库连接、无 Cypher
 - 排除项：`_ai_handoff/`（整仓副本）、`scripts/test_chroma_retrieve.py`（需本地索引）、`docs/chinastory_v6.1/`（文档样例）
 
@@ -117,7 +117,7 @@ v2.1 六阶段 `Define → Ground → Plan → Create → Revise & Audit → App
 | 标记 | 含义 | 当前实例 |
 |---|---|---|
 | **LIVE** | 真实外部调用（模型 / 数据库），有调用记录 | Plan 生成/修订（2 次）、Gate B（1 次） |
-| **OFFLINE** | 真实业务代码 + 模型/驱动替身，无外部调用 | 831 项测试、KG Reader 50 项 |
+| **OFFLINE** | 真实业务代码 + 模型/驱动替身，无外部调用 | 913 项测试、KG Reader 50 项 |
 | **DEMO** | 界面预设 / 演示素材，不产生真实结论 | `/api/meta` 的 `preset_chips`、`docs/` 示例主题、`/prototype` 用户端原型（内嵌苏绣案例） |
 | **NOT_CONNECTED** | 代码存在但不在调用链上，调用时明确报错 | Story Task Create、Revision Loop、KG→Ground、Part 3 judge、前端 `generation-adapter.endpoint=null` |
 
@@ -196,6 +196,20 @@ v2.1 六阶段 `Define → Ground → Plan → Create → Revise & Audit → App
 
 ---
 
+## 8.2 S0-7 团队合并结果（本地，未提交合并）
+
+- 远程 `origin/main @ e7188d1` 已合入 `integration/s0-5` 工作区，**未创建 merge commit**。
+- 冲突仅 2 个文件：`api/schemas.py`（换行差异 + 双方字段不重叠）、`tools/story_post_gen.py`（远程新结构 + 本地 Legacy 语义，已人工融合）。
+- 已保留远程：六体裁/format 严格路由、`load_required_skills`、`always_on`、输出契约、C00–C06、`step_audit`、E00–E05、`evaluate_part3_with_audit` 及 61 项测试。
+- 已保留本地：`_pipeline_state` 的 Legacy 语义（Gate A/C `n/a`、B `legacy`）、工具层异常脱敏、选题去 seed 评分、任务绑定（未知 404 / 正式链路 409）、前端状态兼容。
+- 新增修正：`_failure_result` 按真实 `step_audit` 保留已执行证据状态；C06 的 `every_fact_citable` 改为 `NOT_VERIFIED`；`evaluate_part3_with_audit` 在 Part 1 非 PASS 时返回 `RETURN_TO_PART1` 且不调用 judge；E05 仍为 `pending_backend`。
+- 测试：**913 passed**（831 + 远程 61 + 新增 12）。
+- PRD 仅保留 `docs/requirements/ChinaStory_Agent_PRD.md`（SHA `79acac57…`）；根目录重复副本已移除；`README_基线说明.md` 仅保留 `docs/history/` 版本。
+- Obsidian `workspace.json` / `trust-author.json` 已加入 `.gitignore` 并 `git rm --cached`，本地文件与哈希不变。
+- 正式 Story Task Generation/Evaluation、Neo4j 进 Ground、持久化仍未接入。
+
+---
+
 ## 9. 已知工程限制
 
 1. 无持久化、无鉴权、单进程；多用户并发不安全。
@@ -209,6 +223,7 @@ v2.1 六阶段 `Define → Ground → Plan → Create → Revise & Audit → App
 9. 未预期异常的服务端日志只含操作名、异常类型与调用链，不含异常消息；定位具体配置/网络原因需本地复现（这是为避免上游 SDK 文本泄漏而做的取舍）。
 10. `task_id` 只做存在性与生成归属校验，**不是用户归属鉴权**：任何调用者仍可按 id 读取其他任务的会话。
 11. 旧版生成器的 Gate 状态为 `n/a` / `legacy`；历史「Create 200」只表示进入 CREATE 阶段，不代表正式内容已生成。
+12. 真实模型 SDK 在 `_llm_text` 抛异常时，`step_audit` 只记录到 C03，C04 未记录（C04 审计待完善）；异常仍不会返回成功或创建内容版本。
 
 ---
 

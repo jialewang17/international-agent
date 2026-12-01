@@ -144,3 +144,8 @@ knowledge/diplomacy/chroma_db/
 # AI handoff material (external-review bundles; never part of the implementation)
 _ai_handoff/
 chinastory_ai_handoff.zip
+
+# Obsidian local editor state (knowledge notes stay tracked; local UI/trust config must not be published)
+obsidian-vault/.obsidian/workspace.json
+obsidian-vault/.obsidian/trust-author.json
+obsidian-vault/.trash/

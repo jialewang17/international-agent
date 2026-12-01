@@ -7,6 +7,7 @@
 
 | 文档 | 内容 | 维护状态 |
 |---|---|---|
+| [`KNOWLEDGE_RESOURCES.md`](KNOWLEDGE_RESOURCES.md) | 知识资源索引：Obsidian、Ground 本地库、Neo4j 图谱、生成/评价入口与接入状态 | 每轮核对 |
 | [`requirements/ChinaStory_Agent_PRD.md`](requirements/ChinaStory_Agent_PRD.md) | 团队产品需求文档 V1.0 初稿（外部成员维护，原文不改） | 只读 |
 | [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md) | 逐模块实现状态、测试证据、技术债务与下一阶段接入点 | 每轮更新 |
 | [`VERSIONING.md`](VERSIONING.md) | 包 / API / 规范 / 阶段号 / 计划发布标签的口径 | 稳定 |
@@ -24,7 +25,7 @@
 |---|---|---|
 | [`CHINASTORY_DATASET_DEMO_STRATEGY_v1.md`](CHINASTORY_DATASET_DEMO_STRATEGY_v1.md) | 四层案例（苏绣 / 泉州 / 茶文化 / Conflict）策略 | 研究材料，不进入运行路径 |
 | [`corpus/`](corpus/) | 长文语料抓取、清洗脚本、OCR 文本与样例 | **含第三方 OCR / 抓取材料，公开范围待确认**，见下 |
-| [`../obsidian-vault/`](../obsidian-vault/) | 4640 篇文化知识笔记 + 6 个 Obsidian 配置 + 2 个 `.gitkeep` | 人工维护的文化知识资料库；**未与 Ground 自动同步，也不是当前检索源** |
+| [`../obsidian-vault/`](../obsidian-vault/) | 4640 篇笔记；本地 4648 个文件，仓库跟踪 4646（2 个本地 Obsidian 配置已取消跟踪） | 人工维护；**未与 Ground 自动同步，也不是当前检索源** |
 | [`chinastory_v6.1/`](chinastory_v6.1/) | v6.1 迁移期清单、步骤契约样例与测试计划 | **仍被代码/测试引用**，不可整体删除；目录内部分样例不是可执行测试 |
 
 ### `docs/corpus/` 授权提示

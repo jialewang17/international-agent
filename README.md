@@ -44,6 +44,13 @@ Evaluation 三层：
 2. **Part 2 — External Evaluators**：XCOMET / glossary 等，**未实现**（P1 计划）。
 3. **Part 3 — ChinaStory 质量评价**：模块与 Rubric 已存在，**未接入** API（当前 `judge=None`，不产出伪造维度分）。
 
+组员合并成果（S0-7）已进入本分支代码：
+
+- **六体裁与格式契约**：`tools/genre_router.py` 严格校验 genre/format；不支持的格式返回 `UNSUPPORTED_GENERATION`，不再静默回落 post。
+- **严格 Skill 加载**：`utils/skill_registry.py` 对缺失、空、禁用、超预算、截断一律失败；`always_on` 规则强制注入。
+- **步骤审计**：生成侧 C00–C06、评价侧 E00–E05（`utils/step_audit.py`）；`step_audit` 是伴生字段，`COMPLETE` 只代表子流程完成，**不等于事实核验或正式批准**。
+- 这些能力目前服务独立生成与离线审计；**正式 Story Task Generation / Evaluation 仍未接入**。
+
 ## 4. 当前系统架构
 
 ```text
@@ -101,7 +108,7 @@ api/main.py                      FastAPI 入口：路由、CORS、静态文件
 
 ### 已通过离线替身测试 / 真实模型验证
 
-- 离线：全部 831 项测试（0 模型调用、0 数据库连接）
+- 离线：全部 913 项测试（0 模型调用、0 数据库连接）
 - 真实模型：Plan 生成 + 修订（GLM-5.2，2 次调用）；Gate B 单场景（GLM-5.2，1 次调用）
 - 真实模型**未**覆盖：成稿生成、回复、润色、Part 3 评价、Revision Loop
 
@@ -139,6 +146,7 @@ tests/        离线回归测试（FakeDriver / 模型替身，无外部调用�
 - `obsidian-vault/` 是文化知识与内部链接的主体，**不是重复垃圾文件**，不得批量删除；新增/修改应保持目录层级与来源信息。它目前是**人工维护的资料库**，没有与 Ground 建立自动同步或实时检索；Ground 仍只使用已接入的本地知识库（`knowledge/diplomacy/evidence.json` 等）与用户资料。
 - `docs/corpus/` 含第三方 OCR（《南方周末写作课》）与抓取长文，`docs/corpus/nfzm_ocr/README.md` 明确要求“勿对外发布、勿整书入库公开仓库”。该目录的公开范围**待负责人确认**，本轮未删除、未改写。
 - `docs/chinastory_v6.1/` 仍被代码与测试引用，**不得整体删除**。
+- 知识资源（Obsidian、Ground 本地库、Neo4j 图谱、生成/评价入口、接入状态）见 [docs/KNOWLEDGE_RESOURCES.md](docs/KNOWLEDGE_RESOURCES.md)。
 
 核心文件：
 
@@ -210,7 +218,7 @@ python scripts/run_offline_tests.py tests/test_plan_error_safety.py
 
 它解决的是「`.env` 回填导致真实模型调用」这一类风险，**不是网络隔离**：如果被测代码自己向固定地址发请求，本脚本不会拦截；真正阻止联网的是测试替身与个别测试自带的 socket 阻断。
 
-当前基线：**831 passed**（2026-11-30，隔离全量，0 failed / 0 skipped / 0 warnings）。KG Reader 单文件 50 passed。依赖安装与 `pip install .` 的打包可行性未在虚拟环境外验证。
+当前基线：**913 passed**（2026-12-01，S0-7 验收 + S0-8 C05 修复，隔离全量，0 failed / 0 skipped / 0 warnings）。KG Reader 单文件 50 passed。依赖安装与 `pip install .` 的打包可行性未在虚拟环境外验证。
 
 ## 11. 阶段性真实验证成果
 
@@ -221,7 +229,7 @@ python scripts/run_offline_tests.py tests/test_plan_error_safety.py
 | Gate B 离线两场景 | 全部通过，0 真实调用 | `P0-2_GATEB_TWO_SCENARIOS_RESULT.json` |
 | KG-1B AuraDB 只读 | **未执行**：本机缺 `NEO4J_*` 凭据，按规则停止（0 连接） | `KG1B_AURA_READONLY_REPORT.md` |
 | KG-1A 图谱 Reader | 离线 50 项测试通过；来源一致性校验完成；**未进入 Ground** | `KG1A_SUZHOU_GRAPH_READER_REPORT.md`、`KG1A_FINAL_PROVENANCE_REPORT.md` |
-| 离线全量回归 | 831 passed，0 外部调用 | 本轮交付报告 |
+| 离线全量回归 | 913 passed，0 外部调用 | 本轮交付报告 |
 
 运行截图按 LIVE / OFFLINE / DEMO / PROTOTYPE 分组，见 [docs/submission/README.md](docs/submission/README.md)；历史真实模型与图谱验证见其中的文字索引（无截图）。
 

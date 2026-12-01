@@ -3,6 +3,8 @@
 ## 项目
 垂类 Agent，使命：**讲好中国故事**。只出人工审核草稿。
 
+- 知识资源索引：`docs/KNOWLEDGE_RESOURCES.md`（实际文件、读取路径、接入状态）
+
 ## 主 Skill（v6.1 双 Skill + 六体裁）
 - 生成：`skills/china-story-generation/SKILL.md`（Create / Revision；六体裁方法在其 `references/genres/`）
 - 评测：`skills/china-story-evaluation/SKILL.md`（Part 3 表达质量；Part 1 事实核验与 Part 3 不合并）
