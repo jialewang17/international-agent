@@ -19,11 +19,20 @@ def test_runtime_files_have_no_legacy_g_stage_ids():
         s = read(rel)
         assert not re.search(r'["\\\']G[1-7]["\\\']', s), (rel, "legacy G-stage id")
 
-def test_frontend_uses_backend_gate_c():
+def test_frontend_never_fakes_gate_c():
+    """Gate C is a server-side decision; the legacy page must not claim it.
+
+    This replaces an older assertion that required ``app.js`` to POST
+    ``/api/posts/approve`` with a bare ``approved=true``. That call can no
+    longer pass (Gate C needs a persisted review binding) and the client-side
+    "已人工批准" mutation was exactly the false-success path S0-2D removed.
+    """
     s = read("frontend/js/app.js")
-    assert 'api("/api/posts/approve"' in s
-    assert 'step.id === "APPROVE"' in s
-    assert 'g.id === "C"' in s
+    assert 'api("/api/posts/approve"' not in s
+    assert 'g.id === "C"' not in s
+    assert 'step.id === "APPROVE"' not in s
+    assert "不写入正式审核状态" in s
+    assert "正式批准需在六阶段工作台完成" in s
 
 def test_required_tools_exist_and_are_enabled():
     cfg = read("config/tools.yaml")

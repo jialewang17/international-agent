@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from typing import Any, Dict, List, Optional
 
@@ -23,6 +24,8 @@ from tools.genre_router import GENRE_STATUS, detect_genre, skill_ids_for_genre
 from tools.user_materials import merge_evidence, normalize_user_materials
 from api.evidence_adapter import EvidenceAdapterError, build_evidence_pack
 from utils.skill_registry import format_skills_by_ids
+
+logger = logging.getLogger("chinastory.tool.story_post_gen")
 
 
 STORY_THEMES = [
@@ -59,8 +62,25 @@ def _pipeline_state(
     evidence_ok: bool,
     aligned: bool,
     has_draft: bool,
-) -> Dict[str, List[Dict[str, str]]]:
-    """v2.1 六阶段 + Gate A/B/C 运行态；Stage 与 Gate 分离。"""
+) -> Dict[str, Any]:
+    """Legacy single-shot run state — explicitly NOT the formal v2.1 workflow.
+
+    The old composer parses the theme, retrieves local/user material, aligns
+    theme against evidence, picks skills and writes a draft. It does **not**
+    produce a NarrativePlan, so it cannot perform Gate A (joint task + plan
+    confirmation), the plan-level Gate B, or Gate C (persisted human review).
+
+    ``status`` vocabulary is shared with the workbench:
+
+    * ``ok``      — this step really ran and succeeded;
+    * ``stop``    — this step ran and blocked the run;
+    * ``legacy``  — a legacy substitute ran (not the formal stage);
+    * ``n/a``     — not executed by the legacy flow (never render as passed).
+
+    ``pipeline_steps`` / ``gates`` keep their historical ids and labels so the
+    old page and any external consumer keep working; the statuses and details
+    now tell the truth, and ``legacy.executed_steps`` lists what actually ran.
+    """
     ground_ok = bool(evidence_ok and aligned)
     blocked = not ground_ok
 
@@ -73,39 +93,84 @@ def _pipeline_state(
         },
         {
             "id": "PLAN", "label": "Plan",
-            "status": "idle" if blocked else "ok",
-            "detail": "+".join(skill_ids[:3]),
+            "status": "n/a",
+            "detail": "独立生成不产出 NarrativePlan",
         },
         {
             "id": "CREATE", "label": "Create",
-            "status": "idle" if blocked else ("ok" if has_draft else "warn"),
-            "detail": "draft" if has_draft else "",
+            "status": "legacy" if has_draft else "n/a",
+            "detail": "独立草稿（非正式 Create）" if has_draft else "未生成",
         },
         {
             "id": "REVISE_AUDIT", "label": "Revise & Audit",
-            "status": "idle" if not has_draft else "warn",
-            "detail": "可修改并复核" if has_draft else "",
+            "status": "n/a",
+            "detail": "未执行",
         },
         {
             "id": "APPROVE", "label": "Approve",
-            "status": "idle" if not has_draft else "warn",
-            "detail": "待人工批准" if has_draft else "",
+            "status": "n/a",
+            "detail": "未执行",
         },
     ]
     gates = [
-        {"id": "A", "label": "Task Confirmation", "status": "ok", "detail": "任务参数已确认"},
+        {
+            "id": "A", "label": "Task Confirmation", "status": "n/a",
+            "detail": "独立生成不执行正式 Gate A",
+        },
         {
             "id": "B", "label": "Evidence Exception",
-            "status": "stop" if blocked else "ok",
-            "detail": "证据异常，已阻断" if blocked else "无阻断异常",
+            "status": "stop" if blocked else "legacy",
+            "detail": (
+                "主题-证据对齐未通过，已停止"
+                if blocked else "Legacy 主题-证据对齐通过（非方案级 Gate B）"
+            ),
         },
         {
-            "id": "C", "label": "Final Approval",
-            "status": "idle" if not has_draft else "warn",
-            "detail": "待人工批准" if has_draft else "",
+            "id": "C", "label": "Final Approval", "status": "n/a",
+            "detail": "独立生成不执行 Gate C",
         },
     ]
-    return {"pipeline_steps": stages, "gates": gates}
+    executed_steps = [
+        {
+            "id": "THEME_PARSE", "label": "主题解析",
+            "status": "ok", "detail": genre or "post",
+        },
+        {
+            "id": "RETRIEVAL", "label": "资料检索",
+            "status": "ok" if (n_user + n_local) > 0 else "stop",
+            "detail": f"用户 {n_user} 条 / 本地 {n_local} 条",
+        },
+        {
+            "id": "ALIGNMENT", "label": "主题-证据对齐",
+            "status": "ok" if aligned else "stop",
+            "detail": "通过" if aligned else "未通过",
+        },
+        {
+            "id": "SKILL_SELECT", "label": "Skill 选择",
+            "status": "ok" if skill_ids else "n/a",
+            "detail": "、".join(skill_ids) or "未选择",
+        },
+        {
+            "id": "DRAFT", "label": "草稿生成",
+            "status": "ok" if has_draft else "n/a",
+            "detail": "独立草稿" if has_draft else "未生成",
+        },
+    ]
+    return {
+        "generation_mode": "legacy_independent_draft",
+        "legacy": {
+            "mode": "legacy_independent_draft",
+            "formal_gates_executed": False,
+            "note": (
+                "旧版独立生成：不产出 NarrativePlan，不执行正式 Gate A/B/C；"
+                "Gate B 仅表示主题-证据对齐预检，不等于方案级证据充分性。"
+            ),
+            "executed_steps": executed_steps,
+        },
+        "pipeline_steps": stages,
+        "gates": gates,
+    }
+
 
 def _extract_json(raw: str) -> Dict[str, Any]:
     text = (raw or "").strip()
@@ -698,7 +763,20 @@ def generate_china_story_post(
         result.pop("_evidence_pack", None)
         return json.dumps(result, ensure_ascii=False)
     except Exception as e:
-        return json.dumps({"error": f"帖文生成失败: {e}", "post": ""}, ensure_ascii=False)
+        # Provider SDK errors may quote the request URL or an auth header.
+        # The tool surface is agent/CLI facing, so it gets a stable message and
+        # the exception *type* only; the raw text stays out of the response.
+        logger.error("story_post_gen tool failed: %s", type(e).__name__)
+        return json.dumps(
+            {
+                "error": (
+                    f"帖文生成失败（{type(e).__name__}）；"
+                    "请检查模型配置或稍后重试。"
+                ),
+                "post": "",
+            },
+            ensure_ascii=False,
+        )
 
 
 @tool
@@ -766,11 +844,16 @@ def plan_china_story_topics(
         },
     ]
     scored = []
+    seed_tokens = [
+        token for token in re.findall(r"[\w\u4e00-\u9fff]+", seed_l) if token
+    ]
     for item in catalog:
         score = 0
-        blob = (item["theme"] + item["category"] + seed_l).lower()
-        for token in re.findall(r"[\w\u4e00-\u9fff]+", seed_l):
-            if token and token in blob:
+        # Never put the seed itself into the haystack: every token would match
+        # every candidate and the ranking would lose all discrimination.
+        blob = (item["theme"] + " " + item["category"]).lower()
+        for token in seed_tokens:
+            if token in blob:
                 score += 1
         if any(k in seed_l for k in ["food", "美食", "cuisine", "小吃"]):
             if item["category"] == "food":

@@ -1,16 +1,33 @@
-"""FastAPI entry: thin REST wrapper over existing tool functions + static frontend."""
+"""FastAPI entry: ChinaStory Agent REST surface + static frontend.
+
+Two generation surfaces coexist during the transition:
+
+* ``/api/story-tasks`` — the formal six-stage flow (Define → Ground → Plan →
+  Gate A/B). Create is not wired yet, so it fails closed with 409.
+* ``/api/posts/generate`` — the legacy single-shot composer. It does NOT consume
+  the confirmed NarrativePlan or the Ground EvidencePack, so its output is an
+  independent draft, never Gate-A/B-approved content.
+
+The remaining endpoints expose Evaluation Part 1, Coverage inspection, Gate C
+verification and the older tool helpers. Error responses are shaped in
+``api/http_errors.py``: unexpected exceptions never echo their message.
+"""
 
 from __future__ import annotations
 
 import json
+import logging
+import os
+import re
 import sys
 from dataclasses import asdict
 from uuid import uuid4
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict
 
@@ -44,8 +61,15 @@ from api.workflow import workflow_state_machine, WorkflowError  # noqa: E402
 from api.story_router import router as story_router  # noqa: E402
 import api.story_router as story_router_module  # noqa: E402, F401  (P0-1 store binding)
 from api.story_session import story_session_store  # noqa: E402
+from api.http_errors import (  # noqa: E402
+    dependency_unavailable,
+    fail_internal,
+    log_exception,
+)
 
 FRONTEND_DIR = ROOT / "frontend"
+
+logger = logging.getLogger("chinastory.api")
 
 # --- Application-level shared stores (P0.8-B) ------------------------------
 # These are the *single* shared instances for the Human Review -> Gate C
@@ -127,9 +151,125 @@ META = {
     "lit_map_doc": "docs/PIPELINE_LIT_MAP.md",
 }
 
+#: Dev-only CORS allow-list. The workbench and the legacy tools page are both
+#: served same-origin by this app, so cross-origin access is a convenience for
+#: a separate dev server, never a public deployment concern. Wildcard origins
+#: plus ``allow_credentials`` is deliberately not offered: that combination is
+#: rejected by browsers and would advertise every site as trusted.
+DEFAULT_DEV_CORS_ORIGINS = (
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+)
+
+CORS_ORIGINS_ENV = "CHINASTORY_CORS_ORIGINS"
+
+
+def parse_cors_origins(raw: str, *, source: str = CORS_ORIGINS_ENV) -> list[str]:
+    """Parse and validate an explicit comma-separated origin allow-list.
+
+    Only ``scheme://host[:port]`` is accepted: ``http``/``https`` schemes, a
+    well-formed host, no userinfo, no path, query or fragment. Wildcards,
+    spaces, bare hostnames and relative paths are rejected rather than
+    silently widened, because a typo here would either break the workbench or
+    expose it.
+
+    Error messages deliberately identify the entry by its **position only**.
+    A mistyped value may contain credentials or query tokens, and echoing it
+    into a startup traceback / log would publish exactly what we refuse.
+
+    Raises:
+        ValueError: so a bad configuration fails at import/startup instead of
+            turning into an open CORS policy.
+    """
+    entries = [item.strip() for item in raw.split(",") if item.strip()]
+    if not entries:
+        raise ValueError(
+            f"{source} 已设置但没有可用的 origin；请填写明确的 http/https 地址，"
+            "例如 http://127.0.0.1:8000"
+        )
+    origins: list[str] = []
+    for index, entry in enumerate(entries, start=1):
+        normalized = _validate_cors_origin(entry, source, index)
+        if normalized not in origins:
+            origins.append(normalized)
+    return origins
+
+
+#: One DNS label: letters/digits/hyphen, no leading/trailing hyphen.
+_HOST_LABEL = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
+_IPV6_PART = re.compile(r"^[0-9A-Fa-f]{1,4}$")
+
+
+def _is_valid_host(host: str) -> bool:
+    """Reject spaces, wildcards, empty labels and malformed IPv6 literals."""
+    if not host or len(host) > 253:
+        return False
+    if any(ch.isspace() for ch in host) or "*" in host:
+        return False
+    if ":" in host:  # IPv6 literal (urlsplit already stripped the brackets)
+        return host.count("::") <= 1 and all(
+            part == "" or _IPV6_PART.match(part) for part in host.split(":")
+        )
+    return all(_HOST_LABEL.match(label) for label in host.split("."))
+
+
+def _validate_cors_origin(entry: str, source: str, index: int) -> str:
+    label = f"{source} 第 {index} 项"
+    value = entry.strip()
+    if value == "*" or "*" in value:
+        raise ValueError(
+            f"{label} 是通配符 origin；请逐条列出明确的 http/https 地址"
+        )
+    parts = urlsplit(value)
+    if parts.scheme not in {"http", "https"}:
+        raise ValueError(f"{label} 不是合法 origin：必须以 http:// 或 https:// 开头")
+    if not parts.hostname:
+        raise ValueError(f"{label} 缺少主机名")
+    if not _is_valid_host(parts.hostname):
+        raise ValueError(
+            f"{label} 的主机名不合法（不允许空格、通配符、空标签或非法字符）"
+        )
+    if parts.username or parts.password:
+        raise ValueError(f"{label} 包含用户名或密码；origin 不允许携带凭据")
+    if parts.path not in ("", "/") or parts.query or parts.fragment:
+        raise ValueError(
+            f"{label} 包含路径、查询串或片段；只填写 scheme://host[:port]"
+        )
+    try:
+        port = parts.port
+    except ValueError as exc:
+        raise ValueError(f"{label} 的端口不合法") from exc
+    if port is not None and not (1 <= port <= 65535):
+        raise ValueError(f"{label} 的端口超出 1-65535")
+    # Browsers omit the default port from the Origin header; keep the
+    # normalised list in the same shape so an explicit :443/:80 still matches.
+    if (parts.scheme == "http" and port == 80) or (
+        parts.scheme == "https" and port == 443
+    ):
+        port = None
+    host = parts.hostname
+    if ":" in host:  # IPv6 literal
+        host = f"[{host}]"
+    netloc = f"{host}:{port}" if port is not None else host
+    return f"{parts.scheme.lower()}://{netloc.lower()}"
+
+
+def _cors_allow_origins() -> list[str]:
+    """Explicit origins only; ``CHINASTORY_CORS_ORIGINS`` overrides the list."""
+    raw = os.environ.get(CORS_ORIGINS_ENV)
+    if raw is None:
+        return list(DEFAULT_DEV_CORS_ORIGINS)
+    return parse_cors_origins(raw)
+
+
 app = FastAPI(
-    title="AnyClaw · 讲好中国故事工作台",
-    description="国际传播智能体 API：主动发帖 / 选题 / 回复 + 论据透明 + 门控可视化",
+    title="ChinaStory Agent",
+    description=(
+        "讲好中国故事 · 国际传播智能体 API：选题 / 证据 / 六阶段工作流 / 门控可视化。"
+        "基于 AnyClaw Agent 框架改造（见 LICENSE.txt 与 README）。"
+    ),
     version="0.7.0-v6.1-six-genre",
 )
 
@@ -137,8 +277,8 @@ app.include_router(story_router)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=_cors_allow_origins(),
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -154,6 +294,18 @@ def meta():
     return META
 
 
+def _workflow_blocked(exc: BaseException, default_gate: str) -> HTTPException:
+    """409 for a gate/stage refusal, preserving the existing ``blocked`` shape."""
+    return HTTPException(
+        status_code=409,
+        detail={
+            "gate": getattr(exc, "gate", default_gate),
+            "status": "blocked",
+            "reason": str(exc),
+        },
+    )
+
+
 @app.post("/api/workflow/{task_id}/start")
 def start_workflow(task_id: str):
     return {"ok": True, "data": workflow_state_machine.start(task_id).__dict__}
@@ -167,8 +319,7 @@ def decide_workflow_gate(task_id: str, decision: GateDecision):
         state = workflow_state_machine.decide_gate(task_id, decision)
         return {"ok": True, "data": state.__dict__}
     except (KeyError, WorkflowError) as exc:
-        detail = {"gate": getattr(exc, "gate", "task"), "status": "blocked", "reason": str(exc)}
-        raise HTTPException(status_code=409, detail=detail) from exc
+        raise _workflow_blocked(exc, "task") from exc
 
 
 @app.post("/api/workflow/{task_id}/advance/{target}")
@@ -177,14 +328,96 @@ def advance_workflow(task_id: str, target: str):
         state = workflow_state_machine.advance(task_id, target.upper())
         return {"ok": True, "data": state.__dict__}
     except (KeyError, WorkflowError) as exc:
-        detail = {"gate": getattr(exc, "gate", "stage"), "status": "blocked", "reason": str(exc)}
-        raise HTTPException(status_code=409, detail=detail) from exc
+        raise _workflow_blocked(exc, "stage") from exc
 
 
-@app.post("/api/posts/generate")
-def generate_post(body: PostGenerateRequest):
-    # SPEC §5.1 Define: topic(=theme)/goal/audience. Additive composition keeps
-    # legacy theme-only clients unchanged; goal/audience flow into user_brief.
+def _task_binding_error(
+    status_code: int, gate: str, reason: str, code: str
+) -> HTTPException:
+    """Structured 4xx for an unusable ``task_id`` (same shape as gate errors)."""
+    return HTTPException(
+        status_code=status_code,
+        detail={"gate": gate, "code": code, "reason": reason},
+    )
+
+
+def _is_known_task(task_id: str) -> bool:
+    """True when ``task_id`` names a task this API may bind a version to.
+
+    Three legitimate sources, all supported before this change:
+
+    * a Story Task session (``/api/story-tasks``),
+    * a legacy workflow task (``/api/workflow/{id}/start``),
+    * a task that already owns ContentVersions created by this endpoint
+      (the server-assigned id returned from an earlier blank-``task_id`` call).
+
+    Anything else is a client-invented id: it must not create a version.
+    """
+    return (
+        story_session_store.exists(task_id)
+        or workflow_state_machine.has(task_id)
+        or bool(content_version_store.get_history(task_id))
+    )
+
+
+def _assert_confirmed_task_matches(payload: dict, confirmed) -> None:
+    """Reject a request that contradicts the confirmed Story Task context."""
+    if str(payload.get("genre") or "") != confirmed.genre:
+        raise WorkflowError("A", "genre conflicts with the confirmed task")
+    if str(payload.get("language") or "") != confirmed.language:
+        raise WorkflowError("A", "language conflicts with the confirmed task")
+    if str(payload.get("theme") or "").strip() != confirmed.topic.strip():
+        raise WorkflowError("A", "theme conflicts with the confirmed task")
+    if confirmed.platform and str(payload.get("platform") or "") != confirmed.platform:
+        raise WorkflowError("A", "platform conflicts with the confirmed task")
+    user_materials = str(payload.get("user_materials") or "")
+    if user_materials and user_materials != confirmed.user_materials:
+        raise WorkflowError("A", "user materials differ from the submitted materials")
+
+
+def _bind_generation_task(payload: dict, task_id: str) -> None:
+    """Validate an explicit ``task_id`` before any model call or store write.
+
+    * unknown id -> 404 (never a silently created ContentVersion),
+    * legacy workflow task / already-generated task -> unchanged behaviour,
+    * real Story Task -> gate checks, then a 409 stating that the formal
+      generation seam is not wired. Even with Gate A/B satisfied, the legacy
+      composer does not consume the confirmed NarrativePlan or the Ground
+      EvidencePack, so writing a version here would bind content to the wrong
+      evidence. Nothing is generated and nothing is persisted in that case.
+    """
+    if not task_id:
+        return
+    if not _is_known_task(task_id):
+        raise _task_binding_error(
+            404,
+            "task",
+            "未找到该 task_id 对应的任务；留空 task_id 可新建独立任务。",
+            "TASK_NOT_FOUND",
+        )
+    if not story_session_store.exists(task_id):
+        # Legacy workflow task, or a task this endpoint already owns: keep the
+        # historical "join an existing task" behaviour byte-for-byte.
+        return
+    workflow_state_machine.assert_create_ready(task_id)
+    _assert_confirmed_task_matches(payload, story_session_store.get(task_id).task)
+    raise _task_binding_error(
+        409,
+        "create",
+        "正式 Story Task Generation 尚未接入：旧生成链路不消费已确认的 "
+        "Narrative Plan 与 Ground EvidencePack，因此不写入内容版本。",
+        "GENERATION_NOT_WIRED",
+    )
+
+
+def _build_generation_payload(body: PostGenerateRequest) -> tuple[dict, str]:
+    """Map the Define inputs (SPEC §5.1) onto composer kwargs.
+
+    Returns ``(payload, requested_task_id)``. Legacy theme-only clients keep
+    the exact kwargs they had before: ``topic``/``goal``/``audience`` are
+    folded into ``theme`` + ``user_brief`` and never reach the tool signature.
+    Raises 400 before any model call when both topic and theme are blank.
+    """
     topic = (body.topic or "").strip()
     theme = (body.theme or "").strip()
     goal = (body.goal or "").strip()
@@ -192,40 +425,39 @@ def generate_post(body: PostGenerateRequest):
     effective_theme = topic or theme
     if not effective_theme:
         raise HTTPException(status_code=400, detail="topic 不能为空（theme 亦可）")
+
+    payload = body.model_dump()
+    requested_task_id = str(payload.pop("task_id", "") or "").strip()
+    payload.pop("topic", None)
+    payload.pop("goal", None)
+    payload.pop("audience", None)
+    payload["theme"] = effective_theme
+
+    brief_parts = [effective_theme]
+    if goal:
+        brief_parts.append(f"传播目标：{goal}")
+    if audience:
+        brief_parts.append(f"目标受众：{audience}")
+    payload["user_brief"] = "\n".join(brief_parts) if (goal or audience) else None
+    return payload, requested_task_id
+
+
+@app.post("/api/posts/generate")
+def generate_post(body: PostGenerateRequest):
+    """Legacy single-shot generation with an optional task binding.
+
+    This is **not** the Story Task Create stage: the composer consumes neither
+    the confirmed NarrativePlan nor the Ground EvidencePack, so a successful
+    call is a Draft independent post — never Gate-A/B/C-approved content.
+    The ``task_id`` contract lives in :func:`_bind_generation_task`.
+    """
+    payload, requested_task_id = _build_generation_payload(body)
     try:
         from tools.story_post_gen import run_story_post_generation
 
-        payload = body.model_dump()
-        requested_task_id = str(payload.pop("task_id", "") or "").strip()
-        payload.pop("topic", None)
-        payload.pop("goal", None)
-        payload.pop("audience", None)
-        payload["theme"] = effective_theme
-        brief_parts = [effective_theme]
-        if goal:
-            brief_parts.append(f"传播目标：{goal}")
-        if audience:
-            brief_parts.append(f"目标受众：{audience}")
-        payload["user_brief"] = "\n".join(brief_parts) if (goal or audience) else None
-        if requested_task_id and story_session_store.exists(requested_task_id):
-            workflow_state_machine.assert_create_ready(requested_task_id)
-            confirmed = story_session_store.get(requested_task_id).task
-            if str(payload.get("genre") or "") != confirmed.genre:
-                raise WorkflowError("A", "genre conflicts with the confirmed task")
-            if str(payload.get("language") or "") != confirmed.language:
-                raise WorkflowError("A", "language conflicts with the confirmed task")
-            if str(payload.get("theme") or "").strip() != confirmed.topic.strip():
-                raise WorkflowError("A", "theme conflicts with the confirmed task")
-            if confirmed.platform and str(payload.get("platform") or "") != confirmed.platform:
-                raise WorkflowError("A", "platform conflicts with the confirmed task")
-            existing_materials = str(payload.get("user_materials") or "")
-            if existing_materials and existing_materials != confirmed.user_materials:
-                raise WorkflowError("A", "user materials differ from the submitted materials")
-            payload["user_materials"] = confirmed.user_materials
-            payload["desired_effect"] = (
-                "Present confirmed information clearly and accurately without presuming "
-                "a specific audience attitude or outcome."
-            )
+        # Fail closed before the model call and before any store write.
+        _bind_generation_task(payload, requested_task_id)
+
         result = run_story_post_generation(**payload)
 
         # Blocked/error paths never persist evidence and never create a version.
@@ -306,15 +538,19 @@ def generate_post(body: PostGenerateRequest):
         result["content_version_id"] = version.content_version_id
         result["claim_ids"] = list(version.claim_ids)
         return {"ok": True, "data": result}
+    except HTTPException:
+        # A deliberate 4xx (unknown task_id, unwired Story Task generation)
+        # must reach the client unchanged instead of becoming a 500.
+        raise
     except WorkflowError as e:
-        raise HTTPException(status_code=409, detail={"gate": e.gate, "reason": e.reason}) from e
-    except ModuleNotFoundError as e:
         raise HTTPException(
-            status_code=503,
-            detail=f"运行依赖未安装: {e.name}. 请先执行 pip install -r requirements.txt",
+            status_code=409,
+            detail={"gate": e.gate, "reason": e.reason, "code": "GATE_NOT_READY"},
         ) from e
+    except ModuleNotFoundError as e:
+        raise dependency_unavailable(e) from e
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        fail_internal(e, logger=logger, context="POST /api/posts/generate")
 
 
 class EvaluationRunRequest(BaseModel):
@@ -479,17 +715,33 @@ def inspect_content_coverage(body: CoverageInspectRequest):
             detail=str(exc),
         ) from exc
 
-    except (
-        CoverageIntegrityError,
-        ClaimStoreError,
-        EvidenceStoreError,
-        ValueError,
-        TypeError,
-        RuntimeError,
-    ) as exc:
+    except CoverageIntegrityError as exc:
+        # Deliberate first-party refusal: every message is a controlled
+        # explanation (ids / revision mismatches), never upstream SDK text.
         raise HTTPException(
             status_code=409,
             detail=str(exc),
+        ) from exc
+
+    except (ClaimStoreError, EvidenceStoreError) as exc:
+        # Bounded store errors (missing / colliding canonical ids).
+        raise HTTPException(
+            status_code=409,
+            detail=str(exc),
+        ) from exc
+
+    except HTTPException:
+        # A deliberate HTTP error raised deeper must keep its status/reason;
+        # the generic branch below only exists for unexpected failures.
+        raise
+
+    except Exception as exc:
+        # Anything else is unexpected: log type + call chain only, and give
+        # the client a stable message instead of arbitrary exception text.
+        log_exception(logger, "POST /api/coverage/inspect", exc)
+        raise HTTPException(
+            status_code=409,
+            detail="Coverage 检查输入不一致或已过期，请刷新后重试。",
         ) from exc
 
     # ok=True means the inspection completed, NOT audit PASS.
@@ -511,12 +763,11 @@ def generate_topics(body: TopicsRequest):
         data = json.loads(raw)
         return {"ok": True, "data": data}
     except ModuleNotFoundError as e:
-        raise HTTPException(
-            status_code=503,
-            detail=f"运行依赖未安装: {e.name}. 请先执行 pip install -r requirements.txt",
-        ) from e
+        raise dependency_unavailable(e) from e
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        fail_internal(e, logger=logger, context="POST /api/posts/topics")
 
 
 @app.post("/api/replies/generate")
@@ -531,12 +782,11 @@ def generate_reply(body: ReplyGenerateRequest):
         blocked = bool(data.get("error")) or not (data.get("reply") or "").strip()
         return {"ok": not blocked, "data": data}
     except ModuleNotFoundError as e:
-        raise HTTPException(
-            status_code=503,
-            detail=f"运行依赖未安装: {e.name}. 请先执行 pip install -r requirements.txt",
-        ) from e
+        raise dependency_unavailable(e) from e
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        fail_internal(e, logger=logger, context="POST /api/replies/generate")
 
 
 @app.post("/api/evidence")
@@ -553,12 +803,11 @@ def query_evidence(body: EvidenceRequest):
         data = json.loads(raw)
         return {"ok": True, "data": data}
     except ModuleNotFoundError as e:
-        raise HTTPException(
-            status_code=503,
-            detail=f"运行依赖未安装: {e.name}. 请先执行 pip install -r requirements.txt",
-        ) from e
+        raise dependency_unavailable(e) from e
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        fail_internal(e, logger=logger, context="POST /api/evidence")
 
 
 @app.post("/api/posts/polish")
@@ -586,12 +835,11 @@ def polish_post(body: PolishRequest):
             text = "".join((x.get("text", "") if isinstance(x, dict) else str(x)) for x in text)
         return {"ok": True, "data": {"post": str(text).strip(), "instruction": instruction}}
     except ModuleNotFoundError as e:
-        raise HTTPException(
-            status_code=503,
-            detail=f"运行依赖未安装: {e.name}. 请先执行 pip install -r requirements.txt",
-        ) from e
+        raise dependency_unavailable(e) from e
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        fail_internal(e, logger=logger, context="POST /api/posts/polish")
 
 
 
@@ -696,6 +944,31 @@ def legacy_tools():
     if index_path.exists():
         return FileResponse(index_path)
     return {"message": "frontend not found; build frontend/index.html"}
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    """Explicit no-content favicon.
+
+    Both pages declare ``<link rel="icon" href="data:,">``, but browsers may
+    still probe the root path; answering 204 keeps logs free of spurious 404s
+    without shipping a binary asset.
+    """
+    return Response(status_code=204)
+
+
+@app.get("/prototype")
+def user_story_prototype():
+    """Mid-term user-facing interaction prototype (static, preset case data).
+
+    This page does not call the backend: the story directions, graph nodes and
+    evidence links are embedded fixtures from the Suzhou case. It is served for
+    design review only and is labelled as a prototype inside the page.
+    """
+    prototype_path = FRONTEND_DIR / "prototype" / "user-story-demo.html"
+    if prototype_path.exists():
+        return FileResponse(prototype_path)
+    return {"message": "prototype not found; expected frontend/prototype/user-story-demo.html"}
 
 
 if FRONTEND_DIR.exists():

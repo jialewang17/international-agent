@@ -50,11 +50,27 @@ def _stub_post_json(_prompt):
     )
 
 
+def _ensure_task(task_id):
+    """Register the legacy workflow task this request binds to.
+
+    S0-2B tightened ``/api/posts/generate``: an explicit ``task_id`` must name
+    a real task (Story Task, legacy workflow task, or a task this endpoint
+    already created) and is otherwise a 404. These tests exercise the
+    generation/Claim lifecycle, so they create the legacy workflow task that
+    the I1 "join an existing task" contract assumes. Idempotent: the state
+    machine is process-global and pytest may revisit the same id.
+    """
+    machine = api_main.workflow_state_machine
+    if not machine.has(task_id):
+        machine.start(task_id)
+
+
 def test_generate_suzhou_creates_v1_bound_to_recoverable_pack(monkeypatch):
     versions, packs = _reset_shared_stores(monkeypatch)
     monkeypatch.setattr(story_post_gen, "_llm_text", _stub_post_json)
     client = TestClient(api_main.app)
 
+    _ensure_task("task-suzhou-i1")
     resp = client.post("/api/posts/generate", json={
         "task_id": "task-suzhou-i1",
         "theme": "苏绣",
@@ -136,6 +152,7 @@ def test_empty_model_output_creates_no_content_version(monkeypatch):
     monkeypatch.setattr(story_post_gen, "_llm_text", lambda _prompt: "")
     client = TestClient(api_main.app)
 
+    _ensure_task("task-empty-i1")
     resp = client.post("/api/posts/generate", json={
         "task_id": "task-empty-i1",
         "theme": "苏绣",
@@ -158,6 +175,7 @@ def test_gate_b_failure_creates_no_content_version(monkeypatch):
     )
     client = TestClient(api_main.app)
 
+    _ensure_task("task-no-evidence-i1")
     resp = client.post("/api/posts/generate", json={
         "task_id": "task-no-evidence-i1",
         "theme": "definitely-no-evidence",

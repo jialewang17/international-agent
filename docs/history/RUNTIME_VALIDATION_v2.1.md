@@ -1,5 +1,7 @@
 # ChinaStory Agent v2.1 Runtime Validation Report
 
+> **历史文档（归档于 2026-11-30）**：本文对应 v2.1 时期的开发或验收记录，不再作为当前实现依据。原始内容与当时的验收结论保留，未改写。
+
 ## 结论
 
 本轮已实际启动 FastAPI/Uvicorn，并完成无需外部 LLM 的 API/前端联调。

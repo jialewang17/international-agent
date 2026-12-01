@@ -236,9 +236,27 @@ def run_live(port: int, base: str, out: Path) -> dict:
       document.querySelector('#btnStartExplore').click();
       return true;
     })()""")
-    page.wait_for("document.querySelector('#groundLiveGap') && document.querySelector('#groundLiveGap').hidden === false", label="live ground gap")
+    # Wait for the Ground view to settle: the banner must not still say
+    # "正在创建任务" and the stage chip must show Ground. Without this the
+    # trace used to read the pre-request "还没有创建任务" placeholder.
+    page.wait_for(
+        "document.querySelector('#stageChip').textContent === 'Ground' && "
+        "document.querySelector('#groundLiveGapText') && "
+        "(document.querySelector('#groundLiveGap').hidden || "
+        " !/正在创建/.test(document.querySelector('#groundLiveGapText').textContent))",
+        label="live ground settled",
+    )
     page.shot(out / "1920x1080" / "live-02-ground-gap.png")
-    state = page.js("JSON.stringify({stage: document.querySelector('#stageChip').textContent, gap: document.querySelector('#groundLiveGapText').textContent.slice(0,60), raw: document.querySelector('#ctxRaw').textContent.slice(0,160)})")
+    state = page.js(
+        "JSON.stringify({"
+        "stage: document.querySelector('#stageChip').textContent,"
+        "gapHidden: document.querySelector('#groundLiveGap').hidden,"
+        "gap: document.querySelector('#groundLiveGapText').textContent.slice(0,80),"
+        "summary: document.querySelector('#groundSummary').textContent.slice(0,80),"
+        "sourceCount: document.querySelector('#groundSourceCount').textContent,"
+        "raw: document.querySelector('#ctxRaw').textContent.slice(0,160)"
+        "})"
+    )
 
     page.js("document.querySelector('.wb-stage-item[data-stage=\"PLAN\"]').click()")
     time.sleep(0.6)

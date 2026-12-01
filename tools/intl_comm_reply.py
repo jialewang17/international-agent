@@ -132,17 +132,26 @@ def intl_comm_reply(
         "platform": plat["platform_label"],
         "prompt_files": ["prompt/absa_topic_prompt.txt", "prompt/reply_generation_prompt.txt"],
         "pipeline": "Define -> Ground -> Plan -> Create -> Revise & Audit -> Approve",
+        "generation_mode": "legacy_reply_draft",
+        "legacy": {
+            "mode": "legacy_reply_draft",
+            "formal_gates_executed": False,
+            "note": (
+                "旧版回复工具：单次生成独立回复草稿，不产出 NarrativePlan，"
+                "不执行正式 Gate A/B/C。Gate B 仅表示证据检索非空。"
+            ),
+        },
         "pipeline_steps": [
             {"id": "DEFINE", "label": "Define", "status": "ok", "detail": "reply task"},
-            {"id": "GROUND", "label": "Ground", "status": "ok" if evidence else "warn", "detail": f"evidence={len(evidence)}"},
-            {"id": "PLAN", "label": "Plan", "status": "ok", "detail": f"{identity}/{tone}"},
-            {"id": "CREATE", "label": "Create", "status": "ok" if reply else "warn", "detail": "reply draft"},
-            {"id": "REVISE_AUDIT", "label": "Revise & Audit", "status": "warn", "detail": "human review available"},
-            {"id": "APPROVE", "label": "Approve", "status": "warn", "detail": "awaiting human approval"},
+            {"id": "GROUND", "label": "Ground", "status": "ok" if evidence else "stop", "detail": f"evidence={len(evidence)}"},
+            {"id": "PLAN", "label": "Plan", "status": "n/a", "detail": "独立回复不产出 NarrativePlan"},
+            {"id": "CREATE", "label": "Create", "status": "legacy" if reply else "n/a", "detail": "独立回复草稿（非正式 Create）" if reply else ""},
+            {"id": "REVISE_AUDIT", "label": "Revise & Audit", "status": "n/a", "detail": "未执行"},
+            {"id": "APPROVE", "label": "Approve", "status": "n/a", "detail": "未执行"},
         ],
         "gates": [
-            {"id": "A", "label": "Task Confirmation", "status": "ok", "detail": "reply task confirmed"},
-            {"id": "B", "label": "Evidence Exception", "status": "ok" if evidence else "warn", "detail": "thin evidence" if not evidence else "clear"},
-            {"id": "C", "label": "Final Approval", "status": "warn", "detail": "awaiting human approval"},
+            {"id": "A", "label": "Task Confirmation", "status": "n/a", "detail": "独立回复不执行正式 Gate A"},
+            {"id": "B", "label": "Evidence Exception", "status": "legacy" if evidence else "stop", "detail": "证据非空（非方案级 Gate B）" if evidence else "无可用证据"},
+            {"id": "C", "label": "Final Approval", "status": "n/a", "detail": "独立回复不执行 Gate C"},
         ],
     }, ensure_ascii=False)

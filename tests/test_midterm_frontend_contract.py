@@ -9,9 +9,13 @@ no matter how the UI is styled later:
 4. the frontend cannot manufacture Gate A/B/C;
 5. the legacy tool UI still exists (no regression).
 """
+import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from api import main as api_main
@@ -69,9 +73,14 @@ def test_live_adapter_uses_only_real_story_task_endpoints():
     } or all(p.startswith("/") or p == "" for p in used)
     for path in ["/plan", "/feedback", "/confirm", "/enter-create"]:
         assert '"' + path + '"' in api_js
-    # The frontend must never write gate status directly.
+    # The frontend must never write gate status directly. The only gate-b path
+    # is the trigger-only POST /gate-b/check; the backend rejects any supplied
+    # status with 422, so no client-side verdict can leak through it.
     assert "evidence_status" not in api_js
-    assert "/gate" not in api_js
+    assert "/api/workflow" not in api_js
+    assert '"/gate"' not in api_js
+    assert api_js.count('"/gate-b/check"') == 1  # P0-2: single trigger-only endpoint
+    assert "gateBCheck" in api_js
 
 
 def test_adapters_expose_unified_capability_contract():
@@ -195,3 +204,470 @@ def test_demo_content_is_never_labelled_as_real_evaluation():
     assert "DEMO 示例内容" in demo
     # no fake "verified" claim status in demo claims
     assert '"VERIFIED"' not in demo
+
+
+# ---------------------------------------------------------------------------
+# P0-2 batch 2: Gate B auto-runs once after a successful LIVE Gate A confirm
+# ---------------------------------------------------------------------------
+
+GATE_B_PANEL_IDS = [
+    "gateBPanel", "gateBStatusBadge", "gateBProgress", "gateBInstruction",
+    "gateBDetails", "gateBError", "btnGateBRefresh", "btnGateBEnterCreate",
+]
+
+
+def test_gate_b_panel_html_contract():
+    html = read("workbench.html")
+    for dom in GATE_B_PANEL_IDS:
+        assert 'id="' + dom + '"' in html, dom
+    # No manual run button: the check starts automatically after Gate A.
+    assert "btnGateBRun" not in html
+    # The progress line announces state changes politely.
+    anchor = html.index('id="gateBProgress"')
+    window = html[anchor - 200:anchor + 120]
+    assert 'role="status"' in window and 'aria-live="polite"' in window
+    # The verification disclaimer must always accompany results.
+    assert "证据支持检查不等于原始网页事实已独立核验" in html
+    # The confirmation dialog must say the check runs automatically.
+    assert "确认成功后系统会自动运行一次 Gate B" in html
+
+
+def test_gate_b_auto_trigger_is_bound_to_submit_confirm_only():
+    js = read("js/workbench/workbench.js")
+    # exactly the definition plus the single call site inside submitConfirm
+    assert js.count("runGateBAfterConfirm") == 2
+    body = js[js.index("async function submitConfirm"): js.index("/* ---------------- Gate B")]
+    assert "autoGateBTaskId = APP.live.taskId;" in body
+    # the trigger sits AFTER the finally that releases the confirm button
+    assert body.index("finally {") < body.index("await runGateBAfterConfirm(autoGateBTaskId)")
+    # ...and is guarded by mode + task identity
+    assert "APP.mode === \"live\"" in body and "APP.live.taskId === autoGateBTaskId" in body
+
+    # exactly one POST per run; a single finally releases the in-flight flag
+    assert js.count("storyApi.gateBCheck(") == 1
+    assert js.count("gateBInFlight = true;") == 1
+    assert js.count("gateBInFlight = false;") == 1
+
+    # render / restore / mode paths must never trigger the check
+    for marker in ["function renderGateB()", "function renderPlan()",
+                   "function renderShell()", "async function restoreLive()",
+                   "function setView(", "function setMode("]:
+        seg = js[js.index(marker): js.index(marker) + 800]
+        assert "runGateBAfterConfirm" not in seg, marker
+
+    # panel rendering is state-driven and blocks mode switches while in flight
+    assert 'setAttribute("aria-busy"' in js
+    assert "正在审查当前方案的证据，请稍候" in js
+    assert "证据检查正在进行，请检查完成后再切换模式。" in js
+    for text in ["当前环境尚未启用真实模型评估。",
+                 "证据检查未能得出有效结论，本次未通过门禁。",
+                 "检查结果暂不确定，请先刷新状态，不要重复提交。"]:
+        assert text in js, text
+
+
+def _plan_then_confirm(client, task_id, pack_items):
+    ev0 = pack_items[0].evidence_id
+    plan = client.post(f"/api/story-tasks/{task_id}/plan", json={
+        "title": "草案", "central_message": "以证据讲述苏绣",
+        "sections": [{"title": "背景", "purpose": "交代语境", "evidence_ids": [ev0]}],
+    })
+    assert plan.status_code == 200
+    conf = client.post(f"/api/story-tasks/{task_id}/confirm", json={
+        "audience": "青年", "genre": "post", "language": "English"})
+    assert conf.status_code == 200
+
+
+def test_gate_b_live_disabled_leaves_gate_a_intact(monkeypatch):
+    """503 GATE_B_LIVE_DISABLED must not turn Gate A into a failure (E2E #7)."""
+    client, store = _fresh_client(monkeypatch)
+    body = client.post("/api/story-tasks", json={"topic": "苏绣"}).json()["data"]
+    task_id = body["task"]["task_id"]
+    pack = store.evidence_pack_store.get(body["ground"]["evidence_pack_id"])
+    _plan_then_confirm(client, task_id, pack.items)
+
+    monkeypatch.delenv("GATE_B_ENABLE_LIVE", raising=False)
+    refused = client.post(f"/api/story-tasks/{task_id}/gate-b/check")
+    assert refused.status_code == 503
+    assert refused.json()["detail"]["code"] == "GATE_B_LIVE_DISABLED"
+
+    # a client-supplied verdict is rejected (422) before any evaluation
+    forged = client.post(f"/api/story-tasks/{task_id}/gate-b/check",
+                         json={"status": "SUFFICIENT"})
+    assert forged.status_code == 422
+
+    snap = client.get(f"/api/story-tasks/{task_id}").json()["data"]
+    assert snap["workflow"]["evidence_status"] == "NOT_EVALUATED"
+    assert snap["workflow"]["gates"]["A"]["decision"] == "approved"
+    blocked = client.post(f"/api/story-tasks/{task_id}/enter-create")
+    assert blocked.status_code == 409
+    assert blocked.json()["detail"]["gate"] == "B"
+
+
+def test_gate_b_sufficient_flow_through_trigger_endpoint(monkeypatch):
+    """Only a server SUFFICIENT (decided_by=system) unlocks enter-create."""
+    from api import gate_b_service
+
+    client, store = _fresh_client(monkeypatch)
+    body = client.post("/api/story-tasks", json={"topic": "苏绣"}).json()["data"]
+    task_id = body["task"]["task_id"]
+    pack = store.evidence_pack_store.get(body["ground"]["evidence_pack_id"])
+    _plan_then_confirm(client, task_id, pack.items)
+
+    ev0 = pack.items[0]
+
+    class _FakeGateBJudge:  # TEST DOUBLE: same invoke(messages) surface, no network
+        def __init__(self):
+            self.calls = 0
+
+        def invoke(self, messages):
+            self.calls += 1
+            verdict = {
+                "support_type": "DIRECT_SUPPORT",
+                "evidence_ids": [ev0.evidence_id],
+                "excerpts": [ev0.statement[:20]],
+                "critical_gap": False,
+                "reason": "证据直接支持",
+            }
+            # model clients return a message object with .content
+            from types import SimpleNamespace
+            return SimpleNamespace(content=json.dumps({
+                "verdicts": [
+                    dict(verdict, target="central_message"),
+                    dict(verdict, target="section:0"),
+                ],
+                "gaps": [],  # the plan declares no evidence/fact gaps
+            }))
+
+    fake = _FakeGateBJudge()
+    monkeypatch.setattr(gate_b_service, "_live_judge", lambda: fake)
+
+    r = client.post(f"/api/story-tasks/{task_id}/gate-b/check")
+    assert r.status_code == 200
+    data = r.json()["data"]
+    assert data["evidence_status"] == "SUFFICIENT"
+    assert data["gate_b_passed"] is True
+    assert data["fact_verification_status"] == "NOT_VERIFIED"
+    assert fake.calls == 1
+
+    snap = client.get(f"/api/story-tasks/{task_id}").json()["data"]
+    assert snap["workflow"]["gates"]["B"]["decided_by"] == "system"
+    enter = client.post(f"/api/story-tasks/{task_id}/enter-create")
+    assert enter.status_code == 200
+    assert enter.json()["data"]["workflow"]["stage"] == "CREATE"
+
+
+def test_gate_b_missing_critical_is_a_legal_200_result(monkeypatch):
+    """MISSING_CRITICAL is a valid evaluation outcome, not an HTTP error."""
+    client, store = _fresh_client(monkeypatch)
+    body = client.post("/api/story-tasks", json={"topic": "苏绣"}).json()["data"]
+    task_id = body["task"]["task_id"]
+    # a section without any evidence -> deterministic result, zero model calls
+    plan = client.post(f"/api/story-tasks/{task_id}/plan", json={
+        "title": "草案", "central_message": "m",
+        "sections": [{"title": "s", "purpose": "p", "evidence_ids": []}]})
+    assert plan.status_code == 200
+    assert client.post(f"/api/story-tasks/{task_id}/confirm", json={
+        "audience": "青年", "genre": "post", "language": "English"}).status_code == 200
+
+    r = client.post(f"/api/story-tasks/{task_id}/gate-b/check")
+    assert r.status_code == 200
+    data = r.json()["data"]
+    assert data["evidence_status"] == "MISSING_CRITICAL"
+    assert data["gate_b_passed"] is False
+    blocked = client.post(f"/api/story-tasks/{task_id}/enter-create")
+    assert blocked.status_code == 409
+    assert blocked.json()["detail"]["gate"] == "B"
+
+
+def test_task_snapshot_exposes_evidence_checked_revision(monkeypatch):
+    """The workflow projection must carry the Gate B version binding so the
+    client can verify a verdict still belongs to the current Plan revision."""
+    client, store = _fresh_client(monkeypatch)
+    body = client.post("/api/story-tasks", json={"topic": "苏绣"}).json()["data"]
+    task_id = body["task"]["task_id"]
+    snap = client.get(f"/api/story-tasks/{task_id}").json()["data"]
+    wf = snap["workflow"]
+    assert "evidence_checked_revision" in wf
+    assert wf["evidence_checked_revision"] == -1  # nothing evaluated yet
+    assert wf["plan_revision"] == 0               # no Plan saved yet
+
+    # deterministic path (section without evidence): the verdict is still
+    # recorded and the version binding is exposed to the client.
+    plan = client.post(f"/api/story-tasks/{task_id}/plan", json={
+        "title": "草案", "central_message": "m",
+        "sections": [{"title": "s", "purpose": "p", "evidence_ids": []}]})
+    assert plan.status_code == 200
+    assert client.post(f"/api/story-tasks/{task_id}/confirm", json={
+        "audience": "青年", "genre": "post", "language": "English"}).status_code == 200
+    r = client.post(f"/api/story-tasks/{task_id}/gate-b/check")
+    assert r.status_code == 200  # legal MISSING_CRITICAL, zero model calls
+    snap = client.get(f"/api/story-tasks/{task_id}").json()["data"]
+    assert snap["workflow"]["evidence_checked_revision"] == snap["workflow"]["plan_revision"]
+
+
+def test_final_patch_timeout_contract():
+    """130s Gate B timeout: the message must show the real value, never 20s."""
+    api_js = read("js/workbench/story-api.js")
+    assert "timeout: 130000" in api_js
+    assert "timeout: 120000" not in api_js
+
+    utils = read("js/workbench/utils.js")
+    # the abort delay and the message must both derive from timeoutMs
+    assert "Number.isFinite(opts.timeout) && opts.timeout > 0" in utils
+    assert "Math.ceil(timeoutMs / 1000)" in utils
+    assert "请求超时（20s）" not in utils  # the old hardcoded text is gone
+    assert "请先刷新状态，不要重复提交" in utils
+    # no automatic retry after a timeout
+    assert utils.count("controller.abort()") == 1
+
+
+def test_final_patch_parse_error_separates_codes():
+    """error.code stays the HTTP status; business codes move to error.gateCode."""
+    utils = read("js/workbench/utils.js")
+    body = utils[utils.index("function parseError"): utils.index("/* Platform vocabulary.")]
+    assert "gateCode" in body
+    assert 'code: status || "ERROR"' in body          # numeric HTTP code preserved
+    assert "detailCode" not in body                    # old merged field is gone
+    assert "Array.isArray(detail)" in body             # 422 arrays must not leak raw JSON
+    assert "JSON.stringify(detail)" not in body
+    assert 'gateCode: null' in body                    # network errors carry null gateCode
+
+    js = read("js/workbench/workbench.js")
+    seg = js[js.index("function gateBErrorText"): js.index("/* Strict binding")]
+    assert "error.gateCode" in seg                     # business code drives the mapping
+    assert "String(error.code" not in seg
+
+
+def test_final_patch_gate_b_pass_requires_double_server_match():
+    """SUFFICIENT alone must never unlock Create. Since the UI-consistency
+    patch the panel delegates to the single shared trusted-pass rule instead of
+    re-deriving the same three conditions inline."""
+    js = read("js/workbench/workbench.js")
+    seg = js[js.index("function renderGateB()"): js.index("function gateBPreconditionsMet")]
+    assert "const gateBPassed = isCurrentTrustedGateBPass(wf);" in seg
+    # the panel keeps no private copy of the rule
+    assert "Number(wf.evidence_checked_revision)" not in seg
+    # the old loose disjunction is gone everywhere in the panel
+    assert 'gateBPassed || ev === "SUFFICIENT"' not in seg
+    assert "服务器证据状态与门禁记录不一致，请刷新状态。" in seg
+    assert ("gateAPassed && gateBPassed && !inFlight" in seg)  # enter-create gating
+
+    # the shared rule itself still requires both server conditions and the
+    # version binding (nothing was relaxed by the refactor)
+    rule = js[js.index("function isCurrentTrustedGateBPass(wf)"): js.index("function gateView()")]
+    assert 'wf.evidence_status === "SUFFICIENT" &&' in rule
+    assert 'gate.decided_by === "system"' in rule
+    assert "Number.isInteger(wf.plan_revision)" in rule
+    assert "Number.isInteger(wf.evidence_checked_revision)" in rule
+    assert "wf.evidence_checked_revision === wf.plan_revision" in rule
+
+
+def test_final_patch_result_binding_is_strict():
+    """Details may only render when task/revision/pack/status all match."""
+    js = read("js/workbench/workbench.js")
+    seg = js[js.index("function gateBResultMatchesSnapshot"): js.index("function gateBDetailHtml")]
+    for required in [
+        "result.task_id === snap.task.task_id",
+        "Number(result.plan_revision) === Number(wf.plan_revision)",
+        "Number(wf.evidence_checked_revision) ===",
+        "result.evidence_pack_id === packId",
+        'result.evidence_status === wf.evidence_status',
+        'wf.evidence_status !== "NOT_EVALUATED"',
+        "packId &&",
+    ]:
+        assert required in seg, required
+    # the old loose detailFresh check is fully replaced
+    assert "const detailFresh = gateBResultMatchesSnapshot(r, snap);" in js
+    # refresh discards cached details that no longer match the fresh snapshot
+    refresh_seg = js[js.index("async function refreshGateBStatus"): js.index("/* Enter Create")]
+    assert "gateBResultMatchesSnapshot(APP.live.gateBResult, APP.live.snapshot)" in refresh_seg
+    assert 'const expectedTaskId = APP.live.taskId;' in refresh_seg
+    assert "APP.live.taskId !== expectedTaskId" in refresh_seg
+
+
+def test_final_patch_post_get_readback_contract():
+    """POST once, GET always; stale or unreadable results never render."""
+    js = read("js/workbench/workbench.js")
+    seg = js[js.index("async function runGateBAfterConfirm"): js.index("/* Refresh button")]
+    assert js.count("storyApi.gateBCheck(") == 1          # still exactly one POST site
+    assert "storyApi.getTask(expectedTaskId)" in seg       # GET read-back inside the flow
+    assert "gateBResultMatchesSnapshot(post.data, latest)" in seg
+    assert "尚未成功读取服务器状态" in seg                # GET failed -> honest retry hint
+    assert "Number(latest.workflow.evidence_checked_revision) ===" in seg
+    assert "本页面不会展示过期结果" in seg                 # POST ok but detail not provable
+    assert seg.count("finally {") == 1                     # single release of in-flight
+
+
+def test_final_patch_stale_gate_b_state_cleared_on_plan_changes():
+    """New task / new Plan / feedback must not inherit previous Gate B state."""
+    js = read("js/workbench/workbench.js")
+    for marker in ["async function startExplore()",
+                   "async function chooseCandidate(",
+                   "async function sendFeedback()"]:
+        seg = js[js.index(marker): js.index(marker) + 2600]
+        assert "APP.live.gateBResult = null;" in seg, marker
+        assert "APP.live.gateBError = null;" in seg, marker
+
+
+# ---------------------------------------------------------------------------
+# P0-2 batch 2 closing: one trusted Gate B rule for the rail and the panel
+# ---------------------------------------------------------------------------
+
+NODE = shutil.which("node")
+
+# Extracts the two pure functions from the real bundle and executes them with a
+# stubbed snapshot, so these assertions test behaviour rather than source text.
+_RAIL_HARNESS = r'''
+"use strict";
+const fs = require("fs");
+const src = fs.readFileSync(process.argv[2], "utf8").replace(/\r\n/g, "\n");
+
+function extract(marker) {
+  const start = src.indexOf(marker);
+  if (start < 0) throw new Error("missing: " + marker);
+  const end = src.indexOf("\n  }\n", start);
+  if (end < 0) throw new Error("unterminated: " + marker);
+  return src.slice(start, end + 4);
+}
+
+const body =
+  extract("function isCurrentTrustedGateBPass(wf) {") + "\n" +
+  extract("function gateView() {");
+
+function apiFor(snapshot, mode) {
+  const build = new Function(
+    "currentSnapshot",
+    "APP",
+    body + "\nreturn { trusted: isCurrentTrustedGateBPass, view: gateView };"
+  );
+  return build(function () { return snapshot; }, { mode: mode || "live" });
+}
+
+const cases = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
+const out = cases.map(function (c) {
+  const api = apiFor(c.snapshot, c.mode);
+  const wf = c.snapshot ? c.snapshot.workflow : null;
+  const view = api.view();
+  return {
+    name: c.name,
+    trusted: api.trusted(wf),
+    state: view.B.state,
+    text: view.B.text
+  };
+});
+process.stdout.write(JSON.stringify(out));
+'''
+
+
+def _wf_snapshot(evidence, plan_rev, checked_rev, b_gate=None):
+    wf = {
+        "evidence_status": evidence,
+        "plan_revision": plan_rev,
+        "evidence_checked_revision": checked_rev,
+        "gates": {},
+    }
+    if b_gate is not None:
+        wf["gates"]["B"] = b_gate
+    return {"workflow": wf}
+
+
+def _run_rail_cases(tmp_path, cases):
+    harness = tmp_path / "gate_b_rail_harness.js"
+    harness.write_text(_RAIL_HARNESS, encoding="utf-8")
+    payload = tmp_path / "gate_b_rail_cases.json"
+    payload.write_text(json.dumps(cases, ensure_ascii=False), encoding="utf-8")
+    proc = subprocess.run(
+        [NODE, str(harness), str(FRONTEND / "js/workbench/workbench.js"), str(payload)],
+        capture_output=True, text=True, timeout=120,
+    )
+    assert proc.returncode == 0, proc.stderr
+    return {row["name"]: row for row in json.loads(proc.stdout)}
+
+
+def test_gate_rail_and_panel_share_one_trusted_rule():
+    """Defined once, consumed by both surfaces; the panel keeps no copy."""
+    js = read("js/workbench/workbench.js")
+    rule_at = js.index("function isCurrentTrustedGateBPass(wf)")
+    assert js.index("function stageStatus(stage)") < rule_at < js.index("function gateView()")
+    assert js.count("function isCurrentTrustedGateBPass(wf)") == 1
+    assert js.count("isCurrentTrustedGateBPass(") == 3  # definition + rail + panel
+
+    view = js[js.index("function gateView()"): js.index("function setView(")]
+    assert "if (isCurrentTrustedGateBPass(snap.workflow)) {" in view
+    assert 'out.B = { state: "fail", text: "状态不一致" };' in view
+    # the old "any passed B record paints the rail green" branch is gone
+    assert "if (gates.B && pass(gates.B.decision)) out.B" not in js
+
+    # Gate A, Gate C and the DEMO branch are untouched
+    assert "if (gates.A) out.A = pass(gates.A.decision)" in view
+    assert 'out.B = { state: "fail", text: "DEMO 示例" };' in view
+    assert "if (gates.C) out.C = pass(gates.C.decision)" in view
+
+    # "Enter Create" stays behind the same single variable
+    panel = js[js.index("function renderGateB()"): js.index("function gateBPreconditionsMet")]
+    enter = panel[panel.index("enterBtn.disabled"):]
+    assert 'gateAPassed && gateBPassed && !inFlight && wf.stage === "PLAN"' in enter
+    assert "isCurrentTrustedGateBPass" not in enter
+
+
+@pytest.mark.skipif(NODE is None, reason="node is required to execute the UI rule")
+def test_gate_rail_refuses_sufficient_without_the_full_server_state(tmp_path):
+    rows = _run_rail_cases(tmp_path, [
+        {"name": "conflict_but_gate_passed",
+         "snapshot": _wf_snapshot("CONFLICT", 3, 3,
+                                  {"decision": "passed", "decided_by": "system"})},
+        {"name": "sufficient_stale_revision",
+         "snapshot": _wf_snapshot("SUFFICIENT", 3, 2,
+                                  {"decision": "passed", "decided_by": "system"})},
+        {"name": "sufficient_current_system_verdict",
+         "snapshot": _wf_snapshot("SUFFICIENT", 3, 3,
+                                  {"decision": "passed", "decided_by": "system"})},
+        {"name": "sufficient_user_decided",
+         "snapshot": _wf_snapshot("SUFFICIENT", 3, 3,
+                                  {"decision": "approved", "decided_by": "user"})},
+        {"name": "sufficient_missing_revision",
+         "snapshot": {"workflow": {
+             "evidence_status": "SUFFICIENT",
+             "gates": {"B": {"decision": "passed", "decided_by": "system"}}}}},
+    ])
+
+    # 1. CONFLICT with a passed B record never shows SUFFICIENT on the rail
+    assert rows["conflict_but_gate_passed"]["trusted"] is False
+    assert rows["conflict_but_gate_passed"]["text"] == "CONFLICT"
+    assert rows["conflict_but_gate_passed"]["state"] == "fail"
+
+    # 2. SUFFICIENT bound to an older Plan revision -> honest mismatch
+    assert rows["sufficient_stale_revision"]["trusted"] is False
+    assert rows["sufficient_stale_revision"]["text"] == "状态不一致"
+    assert rows["sufficient_stale_revision"]["state"] == "fail"
+
+    # 3. only the complete trusted server state paints the rail green
+    assert rows["sufficient_current_system_verdict"]["trusted"] is True
+    assert rows["sufficient_current_system_verdict"]["text"] == "SUFFICIENT"
+    assert rows["sufficient_current_system_verdict"]["state"] == "pass"
+
+    # 4. a user-decided B record is never a trusted pass
+    assert rows["sufficient_user_decided"]["trusted"] is False
+    assert rows["sufficient_user_decided"]["text"] == "状态不一致"
+    assert rows["sufficient_user_decided"]["state"] == "fail"
+
+    # 5. missing revision binding fails closed (no NaN comparison luck)
+    assert rows["sufficient_missing_revision"]["trusted"] is False
+    assert rows["sufficient_missing_revision"]["text"] == "状态不一致"
+
+
+@pytest.mark.skipif(NODE is None, reason="node is required to execute the UI rule")
+def test_demo_rail_never_claims_a_trusted_gate_b_pass(tmp_path):
+    rows = _run_rail_cases(tmp_path, [{
+        "name": "demo_rail",
+        "mode": "demo",
+        "snapshot": _wf_snapshot("SUFFICIENT", 3, 3,
+                                 {"decision": "passed", "decided_by": "system"}),
+    }])
+    assert rows["demo_rail"]["text"] == "DEMO 示例"
+    assert rows["demo_rail"]["state"] == "fail"
+    # the demo adapter still performs zero network calls
+    demo = read("js/workbench/demo-adapter.js")
+    assert "fetch(" not in demo
+    assert "/api/" not in demo
+    assert "XMLHttpRequest" not in demo

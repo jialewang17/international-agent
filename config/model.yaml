@@ -12,12 +12,12 @@ main:
     base_url: https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
 
 text_generation:
-  provider: qwen
-  model: qwen3.7-plus
-  api_key_env: QWEN_APIKEY
+  provider: openai
+  model: glm-5.2
+  api_key_env: ZHIPU_APIKEY
   kwargs:
     temperature: 0.3
-    base_url: https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
+    base_url: https://open.bigmodel.cn/api/paas/v4
 
 element_extraction:
   provider: qwen

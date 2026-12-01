@@ -77,7 +77,20 @@ def _setup(
     return TestClient(api_main.app), versions, packs, claims, holder
 
 
+def _ensure_task(task_id):
+    """Register the legacy workflow task this request binds to (see S0-2B).
+
+    ``/api/posts/generate`` now rejects an explicit ``task_id`` that names no
+    real task (404). These tests cover the Claim lifecycle, so the task the
+    request joins is created first; repeated ids are reused idempotently.
+    """
+    machine = api_main.workflow_state_machine
+    if not machine.has(task_id):
+        machine.start(task_id)
+
+
 def _request(client, task_id):
+    _ensure_task(task_id)
     return client.post(
         "/api/posts/generate",
         json={

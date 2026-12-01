@@ -36,6 +36,6 @@ python -m unittest discover -s tests -p 'test_*.py' -v  # 包含目录结构与�
 
 ## C. 人工/模型有效性实验（此次未完成）
 
-继续参见历史 [Evaluation v4.1 测试计划](history/Evaluation_v4.1_Test_Plan.md) 中 T01–T20：盲评、A/B 顺序交换、模型偏差、中文英文校准、Prompt Injection 模拟、文化误读及事实返回链路。**此次重构不证明 AI Judge 评分改进。**
+继续参见历史 [Evaluation v4.1 测试计划](Evaluation_v4.1_Test_Plan.md) 中 T01–T20：盲评、A/B 顺序交换、模型偏差、中文英文校准、Prompt Injection 模拟、文化误读及事实返回链路。**此次重构不证明 AI Judge 评分改进。**
 
 依据：Agent Skills https://agentskills.io/specification；JSON Schema https://json-schema.org/understanding-json-schema/reference/object；Python unittest https://docs.python.org/3/library/unittest.html；FastAPI https://fastapi.tiangolo.com/tutorial/response-model/

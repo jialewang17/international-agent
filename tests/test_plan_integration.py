@@ -198,14 +198,42 @@ def test_model_output_errors_are_explicit():
 
 
 def test_model_unavailable_when_no_credentials(monkeypatch):
-    for key in ("QWEN_APIKEY", "OPENAI_APIKEY", "DASHSCOPE_APIKEY",
-                "DEEPSEEK_APIKEY", "KIMI_APIKEY", "GEMINI_APIKEY"):
-        monkeypatch.delenv(key, raising=False)
+    import model.factory as model_factory
+
+    class _NoCredentials:
+        """测试专用凭据提供器，不读取真实环境或 .env。"""
+
+        def get_api_key(self, env_var_name: str):
+            return None
+
+    monkeypatch.setattr(
+        model_factory,
+        "get_env_config",
+        lambda: _NoCredentials(),
+    )
+
+    def _forbid_model_call(*args, **kwargs):
+        raise AssertionError(
+            "Offline credential test attempted to invoke a model"
+        )
+
+    monkeypatch.setattr(
+        plan_service,
+        "_call_model",
+        _forbid_model_call,
+    )
+
     ground, pack = _ground_and_pack()
+
     with pytest.raises(plan_service.PlanServiceError) as exc:
-        plan_service.generate_plan_candidates(_task(), ground, pack)
+        plan_service.generate_plan_candidates(
+            _task(),
+            ground,
+            pack,
+        )
+
     assert exc.value.code == "MODEL_UNAVAILABLE"
-    assert "苏绣" not in str(exc.value)  # no hardcoded plan smuggled through
+    assert "苏绣" not in str(exc.value)
 
 
 # ---------------------------------------------------------------------------
@@ -383,7 +411,9 @@ def test_gate_b_untouched_and_no_frontend_gate_write(monkeypatch):
 
     from pathlib import Path
     js = (Path(__file__).resolve().parents[1] / "frontend/js/workbench").joinpath("story-api.js").read_text(encoding="utf-8")
-    assert "evidence_status" not in js and "/gate" not in js  # no gate-write surface
+    assert "evidence_status" not in js and "/api/workflow" not in js
+    assert '"/gate"' not in js  # no gate-write surface; the trigger-only path is /gate-b/check
+    assert js.count('"/gate-b/check"') == 1
 
 
 def test_demo_path_untouched_by_p02_frontend_changes():

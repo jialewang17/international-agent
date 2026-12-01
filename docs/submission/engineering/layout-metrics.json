@@ -1,0 +1,30 @@
+{
+  "workbench_1440": {
+    "overflowX": 0,
+    "fonts": []
+  },
+  "workbench_390": {
+    "overflowX": 0,
+    "fonts": []
+  },
+  "tools": {
+    "overflowX": 0,
+    "fonts": []
+  },
+  "legacy_blocked": {
+    "rail": "DEFINE✓DefinepostA–Task Confirmation独立生成不执行正式 Gate AGROUND!Ground用户0/本地0B!Evidence Exception主题-证据对齐未通过，已停止PLAN–Plan独立生成不产出 NarrativePlanCREATE–Create未生成REVISE_AUDIT–Revise & Audit未执行APPROVE–Approve未执行C–Final Approval独立生成不执行 Gate C",
+    "alert": "已拦截 未检索到可用论据（本地库为空且未提供用户资料），已跳过成稿生成。请粘贴/上传资料，或换更具体主题并补充 knowledge。 (no_evidence)",
+    "greenGates": 0
+  },
+  "legacy_success": {
+    "greenGates": 0,
+    "finalize": "独立草稿 · 正式批准需在六阶段工作台完成（Create 未接入）",
+    "evidenceSummary": "3 条（用户 0 · 本地 3）· 筛选 3 · 生成参考资料，不代表逐 Claim 证据支持或事实核验"
+  },
+  "prototype": {
+    "proofs": 3,
+    "title": "从江南水乡到国家级非遗：苏绣的文化地位与传承",
+    "overflowX": 0
+  },
+  "swagger_title": "ChinaStory Agent - Swagger UI"
+}

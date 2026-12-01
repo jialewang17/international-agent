@@ -28,6 +28,18 @@ def _stub_post_json(_prompt):
     )
 
 
+def _ensure_task(task_id):
+    """Register the legacy workflow task this request binds to (see S0-2B).
+
+    An explicit ``task_id`` must name a real task, otherwise the endpoint
+    returns 404. These tests assert the Define-input composition, so the
+    task is created first; the id is reused idempotently across runs.
+    """
+    machine = api_main.workflow_state_machine
+    if not machine.has(task_id):
+        machine.start(task_id)
+
+
 def test_topic_goal_audience_compose_into_user_brief(monkeypatch):
     _reset_shared_stores(monkeypatch)
     captured = {}
@@ -42,6 +54,7 @@ def test_topic_goal_audience_compose_into_user_brief(monkeypatch):
     monkeypatch.setattr(story_post_gen, "run_story_post_generation", spy_run)
     client = TestClient(api_main.app)
 
+    _ensure_task("task-spec-define")
     resp = client.post("/api/posts/generate", json={
         "task_id": "task-spec-define",
         "topic": "苏绣",
@@ -73,6 +86,7 @@ def test_theme_only_legacy_client_unchanged(monkeypatch):
     monkeypatch.setattr(story_post_gen, "_llm_text", _stub_post_json)
     client = TestClient(api_main.app)
 
+    _ensure_task("task-legacy")
     resp = client.post("/api/posts/generate", json={
         "task_id": "task-legacy",
         "theme": "苏绣",

@@ -4,10 +4,10 @@
 
 **最重要的文件：**
 
-- [v6.1 GitHub 合并详细指南](docs/chinastory_v6.1/CHINASTORY_GITHUB_MERGE_v6.1.md)
-- [v6.1 每处修改的依据与来源](docs/chinastory_v6.1/CHANGELOG_AND_EVIDENCE_v6.1.md)
-- [仍未对齐的接口与阻断项](docs/chinastory_v6.1/INTERFACE_GAPS_v6.1.md)
-- [回归与真实验收计划](docs/chinastory_v6.1/TEST_PLAN_v6.1.md)
+- [v6.1 GitHub 合并详细指南](CHINASTORY_GITHUB_MERGE_v6.1.md)
+- [v6.1 每处修改的依据与来源](CHANGELOG_AND_EVIDENCE_v6.1.md)
+- [仍未对齐的接口与阻断项](INTERFACE_GAPS_v6.1.md)
+- [回归与真实验收计划](TEST_PLAN_v6.1.md)
 - `scripts/apply_chinastory_v6_1.py`（默认 dry-run，指定 `--apply` 才写入）
 
 ## 关键变化

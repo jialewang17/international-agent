@@ -51,7 +51,7 @@ ChinaStory-final-skills-v4.1/
 
 ## 3. 每一处修改都有证据
 
-[E01–E10 修改与来源矩阵](../evaluation/history/Evaluation_v4.1_Changes_and_Evidence.md) 逐条记录**旧版问题、对应文件、v4.1 修改、依据来源、证据性质及验收测试 ID**。来源涵盖项目正式规范、G-Eval、MT-Bench、Findings EMNLP 2025、OWASP、NIST、UNESCO、W3C、AP 和 JSON Schema 官方文档。
+[E01–E10 修改与来源矩阵](../../../evaluation/Evaluation_v4.1_Changes_and_Evidence.md) 逐条记录**旧版问题、对应文件、v4.1 修改、依据来源、证据性质及验收测试 ID**。来源涵盖项目正式规范、G-Eval、MT-Bench、Findings EMNLP 2025、OWASP、NIST、UNESCO、W3C、AP 和 JSON Schema 官方文档。
 
 **约束**：外部研究支持采取某种方法的合理性，不证明 v4.1 在真实任务中已显著优于 v2.1；只有运行模型和人工实验才能证明。
 
@@ -68,7 +68,7 @@ python scripts/validate_evaluation.py tests/fixtures/valid_evaluation.json --con
 python -m unittest discover -s tests -p 'test_*.py' -v
 ```
 
-这些检查**不验证** AI Judge 的事实判断、分数有效性、文化表达质量或 Prompt Injection 真正拦截率；上述问题需要 [测试与实验计划](../evaluation/history/Evaluation_v4.1_Test_Plan.md) 的实测。
+这些检查**不验证** AI Judge 的事实判断、分数有效性、文化表达质量或 Prompt Injection 真正拦截率；上述问题需要 [测试与实验计划](../../../evaluation/Evaluation_v4.1_Test_Plan.md) 的实测。
 
 ## 5. 系统 API 兼容原则
 

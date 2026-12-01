@@ -294,6 +294,8 @@ textarea { resize: vertical; min-height: 96px; line-height: 1.55; }
 .pipe-step.stop { background: rgba(192, 57, 43, 0.1); color: #922b21; border-color: transparent; }
 .pipe-step.idle { opacity: 0.55; }
 .pipe-step.run { background: rgba(31, 92, 74, 0.14); color: #1a473a; border-color: transparent; }
+.pipe-step.n-a { opacity: 0.62; border-style: dashed; }
+.pipe-step.legacy { background: rgba(40, 90, 140, 0.1); color: #244f78; border-color: transparent; }
 .pipe-step .icon { display: block; font-size: 0.72rem; }
 .pipe-step .gid { display: block; font-size: 0.55rem; opacity: 0.75; letter-spacing: 0.02em; }
 
@@ -306,6 +308,12 @@ textarea { resize: vertical; min-height: 96px; line-height: 1.55; }
   background: rgba(47, 125, 74, 0.1); border-color: rgba(47, 125, 74, 0.2);
 }
 .finalize-status { font-size: 0.8rem; color: var(--muted); }
+.edit-state-note {
+  margin: 10px 0 0; padding: 8px 10px; border-radius: 10px;
+  background: rgba(196, 125, 26, 0.1); border: 1px solid rgba(196, 125, 26, 0.25);
+  color: #7a5312; font-size: 0.78rem; line-height: 1.6;
+}
+.src-plain { color: var(--muted); word-break: break-all; }
 .finalize-bar.is-done .finalize-status { color: #1b5c32; font-weight: 600; }
 
 .gate-banner, .soft-banner {
@@ -416,3 +424,34 @@ textarea { resize: vertical; min-height: 96px; line-height: 1.55; }
 }
 .legacy-ribbon a { color: var(--accent); text-decoration: underline; font-weight: 600; }
 .legacy-ribbon a:hover { color: var(--brand-deep); }
+
+/* What the legacy run actually executed (theme parse → retrieval → alignment →
+   skills → draft). Kept separate from the six-stage rail so nothing here can be
+   read as a formal Gate result. */
+.legacy-run {
+  margin: 0 0 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px dashed #cfe0d6;
+  border-radius: 10px;
+  background: #f6faf7;
+  font-size: 0.78rem;
+  color: #2c4a40;
+}
+.legacy-run-head { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: space-between; }
+.legacy-run-tag {
+  padding: 0.1rem 0.45rem; border-radius: 999px;
+  background: rgba(40, 90, 140, 0.12); color: #244f78;
+  font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em;
+}
+.legacy-run-list {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.35rem 0.75rem; margin: 0.5rem 0 0; padding: 0; list-style: none;
+}
+.legacy-run-item { display: flex; gap: 0.35rem; align-items: baseline; }
+.legacy-run-item .icon { font-weight: 700; }
+.legacy-run-item.ok .icon { color: #1b5c32; }
+.legacy-run-item.stop .icon { color: #922b21; }
+.legacy-run-item.n-a { opacity: 0.6; }
+.legacy-run-item .label { font-weight: 600; }
+.legacy-run-item .detail { color: #5b7468; }
+.legacy-run-note { margin: 0.5rem 0 0; color: #6b7f76; line-height: 1.55; }

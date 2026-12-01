@@ -3,11 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:," />
   <title>ChinaStory Agent · 六阶段工作台</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/css/workbench.css?v=20261102" />
+  <link rel="stylesheet" href="/static/css/workbench.css?v=20261104" />
 </head>
 <body data-mode="live">
   <a class="skip-link" href="#wbMain">跳到主工作区</a>
@@ -33,9 +31,17 @@
         <button type="button" class="wb-mode-btn" data-mode="demo" aria-pressed="false">体验演示</button>
       </div>
       <a class="wb-ghost-btn" href="/tools" title="打开仓库已有工具（发帖 / 选题 / 回复），属旧版单次工具流程">已有工具</a>
+      <a class="wb-ghost-btn" href="/prototype" target="_blank" rel="noopener" title="用户端交互演示原型（预置案例，不调用后端）">用户端原型</a>
       <button type="button" class="wb-ghost-btn" id="btnContextToggle" aria-expanded="true" aria-controls="wbContext">上下文</button>
     </div>
   </header>
+
+  <div class="wb-envbar" role="note" aria-label="状态图例">
+    <span class="wb-env-chip is-live"><b>LIVE</b> 真实后端接口</span>
+    <span class="wb-env-chip is-demo"><b>DEMO</b> 预置演示数据</span>
+    <span class="wb-env-chip is-off"><b>NOT_CONNECTED</b> 能力尚未接入</span>
+    <span class="wb-env-note">阶段与门禁状态以服务器返回为准，前端不判定通过。</span>
+  </div>
 
   <div class="wb-shell">
     <nav class="wb-stages" id="wbStages" aria-label="阶段导航">
@@ -142,11 +148,12 @@
         <header class="wb-view-head">
           <p class="wb-eyebrow">阶段 2 · Ground</p>
           <h1 id="titleGround">正在为这个故事寻找依据</h1>
-          <p class="wb-lede">检索知识库、证据与知识图谱支持的资料，整理成可追溯的来源清单。</p>
+          <p class="wb-lede">检索本地知识库与用户资料，整理成可追溯的来源清单。</p>
+          <p class="wb-help">当前 Ground 使用本地知识库检索；知识图谱尚未接入，不会把图谱数据当作已就绪来源。</p>
         </header>
 
         <div class="wb-banner" id="groundLiveGap" hidden>
-          <strong>资料服务尚未接通</strong>
+          <strong>Ground 状态说明</strong>
           <p id="groundLiveGapText">后端 Story Task 还没有回填 EvidencePack。当前阶段状态与证据状态都来自真实接口，缺口如实显示。</p>
         </div>
 
@@ -292,10 +299,29 @@
           </div>
         </div>
 
+        <!-- Gate B status panel: the check runs automatically once right after
+             a successful LIVE Gate A confirmation. There is deliberately no
+             manual "run check" button; refresh only reads server state. -->
+        <div class="wb-card" id="gateBPanel" aria-busy="false" hidden>
+          <div class="wb-card-head">
+            <h2 class="wb-card-title">Gate B · 方案证据检查</h2>
+            <span class="wb-tag is-idle" id="gateBStatusBadge">未评估</span>
+          </div>
+          <p class="wb-gateb-progress" id="gateBProgress" role="status" aria-live="polite">等待当前方案确认。</p>
+          <p class="wb-help" id="gateBInstruction" hidden></p>
+          <div class="wb-gateb-details" id="gateBDetails" hidden></div>
+          <p class="wb-error" id="gateBError" role="alert" hidden></p>
+          <p class="wb-help">证据支持检查不等于原始网页事实已独立核验。</p>
+          <div class="wb-actions-row">
+            <button type="button" class="wb-ghost-btn" id="btnGateBRefresh" disabled>刷新检查状态</button>
+            <button type="button" class="wb-primary" id="btnGateBEnterCreate" disabled>进入 Create</button>
+          </div>
+        </div>
+
         <div class="wb-confirm-bar">
           <div class="wb-confirm-copy">
             <strong>Gate A · 联合确认</strong>
-            <span id="confirmHint">确认后将锁定本次 Define 决策与 Plan 版本。</span>
+            <span id="confirmHint">确认后将锁定本次 Define 决策与 Plan 版本，并自动运行一次证据检查（Gate B）。</span>
           </div>
           <button type="button" class="wb-primary" id="btnOpenConfirm" disabled>确认任务与故事方案</button>
         </div>
@@ -313,6 +339,11 @@
           <strong>等待可信证据评估</strong>
           <p id="createGateBText">Gate B 未满足，真实流程不允许进入 Create。前端不会写入或伪造 Gate B 状态。</p>
           <button type="button" class="wb-link-btn" id="btnShowBlockReason">查看阻断原因</button>
+        </div>
+
+        <div class="wb-banner is-offline" id="createNotConnected">
+          <strong>NOT_CONNECTED · 正式 Generation Skill 尚未接入</strong>
+          <p>LIVE 模式下生成按钮不可用，页面不会调用生成接口，也不会写入 ContentVersion；LIVE 下不会用独立草稿或演示数据替代。DEMO 模式仅展示标注为示例的交互内容。历史验收中的 Create 200 仅表示成功进入 CREATE 阶段，不代表已生成正式内容。</p>
         </div>
 
         <div class="wb-create-layout">
@@ -489,7 +520,7 @@
           <h3>B · Narrative Plan 最终版本</h3>
           <div id="confirmPlanSummary" class="wb-prose"></div>
         </section>
-        <p class="wb-help" id="confirmGateBNote">本次确认只通过 Gate A（联合确认），即锁定上面的 Define 决策与 Plan 版本。真实进入 Create 还需要 Gate B · 方案证据检查通过，且只能由可信评估器写入；本页面不会代替它判定。</p>
+        <p class="wb-help" id="confirmGateBNote">本次确认只通过 Gate A（联合确认），即锁定上面的 Define 决策与 Plan 版本。确认成功后系统会自动运行一次 Gate B · 方案证据检查（无需再手动点击）；真实进入 Create 还需要 Gate B 通过，且只能由可信评估器写入，本页面不会代替它判定。</p>
         <p class="wb-error" id="confirmError" role="alert" hidden></p>
       </div>
       <div class="wb-modal-foot">
@@ -499,11 +530,11 @@
     </div>
   </div>
 
-  <script src="/static/js/workbench/utils.js?v=20261102"></script>
-  <script src="/static/js/workbench/story-api.js?v=20261102"></script>
-  <script src="/static/js/workbench/demo-adapter.js?v=20261102"></script>
-  <script src="/static/js/workbench/generation-adapter.js?v=20261102"></script>
-  <script src="/static/js/workbench/evaluation-adapter.js?v=20261102"></script>
-  <script src="/static/js/workbench/workbench.js?v=20261102"></script>
+  <script src="/static/js/workbench/utils.js?v=20261104b"></script>
+  <script src="/static/js/workbench/story-api.js?v=20261104b"></script>
+  <script src="/static/js/workbench/demo-adapter.js?v=20261104"></script>
+  <script src="/static/js/workbench/generation-adapter.js?v=20261104"></script>
+  <script src="/static/js/workbench/evaluation-adapter.js?v=20261104"></script>
+  <script src="/static/js/workbench/workbench.js?v=20261104c"></script>
 </body>
 </html>

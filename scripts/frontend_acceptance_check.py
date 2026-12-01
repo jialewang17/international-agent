@@ -340,6 +340,336 @@ def run_checks(base: str) -> int:
     )
     check("Gate B 未通过时后端拒绝进入 Create", ('"code":409' in str(enter)) or ('"status":409' in str(enter)), enter)
 
+    # ---------- LIVE Gate B: auto-runs once after Gate A (P0-2 batch 2) ----------
+    # Requires the backend to run with GATE_B_ENABLE_LIVE unset/0: the auto
+    # check then honestly reports 503 GATE_B_LIVE_DISABLED without any model.
+    check("不存在手动「运行证据检查」按钮", page.js("document.querySelector('#btnGateBRun') === null"), "")
+
+    saved = page.js(
+        "(async () => { const id = WB.app.live.taskId;"
+        " const r = await WB.storyApi.submitPlan(id, {title: '验收草案',"
+        " central_message: '基于真实证据讲述苏绣故事',"
+        " sections: [{title: '背景', purpose: '交代语境', evidence_ids: [], fact_gaps: []}],"
+        " evidence_gaps: [], planning_status: 'DRAFT'});"
+        " if (!r.ok) return 'ERR:' + JSON.stringify(r.error);"
+        " const g = await WB.storyApi.getTask(id);"
+        " if (!g.ok) return 'ERR:getTask';"
+        " WB.app.live.snapshot = g.data;"
+        " WB.app.live.gateBResult = null; WB.app.live.gateBError = null;"
+        " return 'OK'; })()"
+    )
+    check("LIVE 通过真实 /plan 保存方案", saved == "OK", str(saved)[:160])
+    page.js("document.querySelector('.wb-stage-item[data-stage=\"PLAN\"]').click()")
+    page.js("(async () => { await new Promise(r => setTimeout(r, 300)); return true; })()")
+    check("保存方案后确认按钮可用", page.js("document.querySelector('#btnOpenConfirm').disabled === false"), "")
+    check(
+        "Gate B 面板在确认前等待确认动作",
+        page.js("document.querySelector('#gateBPanel').hidden === false")
+        and page.js("document.querySelector('#gateBProgress').textContent").find("请先确认传播任务与故事方案") >= 0,
+        page.js("document.querySelector('#gateBProgress').textContent"),
+    )
+
+    page.js(
+        "(() => {"
+        " document.querySelector('#confAudience').value = '美国青年';"
+        " document.querySelector('#confGenre').value = 'post';"
+        " document.querySelector('#confLanguage').value = 'English';"
+        " document.querySelector('#confPlatform').value = 'x';"
+        " return true; })()"
+    )
+    page.js("document.querySelector('#btnOpenConfirm').click()")
+    page.wait_for("document.querySelector('#confirmModal').hidden === false", label="gate a modal 3")
+    page.js("document.querySelector('#btnSubmitConfirm').click()")
+    page.wait_for(
+        "WB.app.live.snapshot && WB.app.live.snapshot.joint_confirmed === true",
+        timeout=20, label="gate a confirmed",
+    )
+    page.js("(async () => { await new Promise(r => setTimeout(r, 1200)); return true; })()")
+    gateb_reqs = json.loads(page.js(
+        "JSON.stringify(window.__req.filter(u => u.indexOf('gate-b/check') >= 0))"))
+    check("Gate A 确认成功后自动恰好一次 gate-b/check", len(gateb_reqs) == 1, gateb_reqs)
+    # The plan above declares no evidence -> the backend answers a legal 200
+    # MISSING_CRITICAL without any model call; the panel must show "证据不足"
+    # (never a network error, never a fake pass).
+    check(
+        "MISSING_CRITICAL 显示为证据不足而非网络错误",
+        page.js("document.querySelector('#gateBStatusBadge').textContent") == "MISSING_CRITICAL"
+        and page.js("document.querySelector('#gateBProgress').textContent").find("存在关键证据缺口") >= 0
+        and page.js("document.querySelector('#gateBError').hidden === true"),
+        page.js("document.querySelector('#gateBProgress').textContent"),
+    )
+    check(
+        "自动检查结论展示且不伪造通过",
+        page.js("document.querySelector('#gateBStatusBadge').textContent") != "SUFFICIENT"
+        and page.js("document.querySelector('#gateBDetails').hidden === false"),
+        page.js("document.querySelector('#gateBDetails').textContent.slice(0, 80)"),
+    )
+    check(
+        "评估失败不把 Gate A 变成失败",
+        page.js("WB.app.live.snapshot.workflow.gates.A.decision") == "approved"
+        and page.js("document.querySelector('.wb-gate[data-gate=\"A\"] [data-gate-state]').textContent") == "已确认",
+        "",
+    )
+    check("未通过时「进入 Create」按钮保持禁用", page.js("document.querySelector('#btnGateBEnterCreate').disabled === true"), "")
+
+    page.js("document.querySelector('.wb-stage-item[data-stage=\"GROUND\"]').click()")
+    page.js("(async () => { await new Promise(r => setTimeout(r, 300)); return true; })()")
+    page.js("document.querySelector('.wb-stage-item[data-stage=\"PLAN\"]').click()")
+    page.js("(async () => { await new Promise(r => setTimeout(r, 300)); return true; })()")
+    check(
+        "切换阶段页签不会重复触发检查",
+        page.js("window.__req.filter(u => u.indexOf('gate-b/check') >= 0).length") == 1,
+        "",
+    )
+
+    api_before = page.js("window.__req.length")
+    page.js("document.querySelector('#btnGateBRefresh').click()")
+    page.js("(async () => { await new Promise(r => setTimeout(r, 600)); return true; })()")
+    check(
+        "「刷新检查状态」只读 GET 不重发 POST",
+        page.js("window.__req.filter(u => u.indexOf('gate-b/check') >= 0).length") == 1
+        and page.js("window.__req.length") > api_before,
+        "",
+    )
+
+    page.js("WB.app.live.gateBInFlight = true;")
+    page.js("document.querySelector('.wb-mode-btn[data-mode=\"demo\"]').click()")
+    page.js("(async () => { await new Promise(r => setTimeout(r, 300)); return true; })()")
+    check("评估进行中阻止切换模式", page.js("WB.app.mode") == "live", "")
+    page.js("WB.app.live.gateBInFlight = false;")
+
+    goto(page, base + "/static/workbench.html?mode=live")
+    page.wait_for("WB.app.live.taskId && WB.app.live.snapshot", timeout=30, label="live restore after reload")
+    page.js("(async () => { await new Promise(r => setTimeout(r, 1000)); return true; })()")
+    check(
+        "刷新页面恢复 LIVE 状态但不自动重发付费 POST",
+        page.js("WB.app.live.snapshot.joint_confirmed === true")
+        and page.js("window.__req.filter(u => u.indexOf('gate-b/check') >= 0).length") == 0,
+        page.js("JSON.stringify(window.__req)"),
+    )
+
+    # ---------- final patch: strict binding + POST/GET readback behaviour ----------
+    # All stubs replace only the frontend HTTP seam (WB.storyApi); the real
+    # backend serves task creation/plan/confirm, and no model call can happen.
+    check(
+        "GET 快照含 evidence_checked_revision 版本绑定字段",
+        page.js("typeof WB.app.live.snapshot.workflow.evidence_checked_revision === 'number'"),
+        page.js("JSON.stringify(WB.app.live.snapshot.workflow)"),
+    )
+    # scenario 5: SUFFICIENT without a matching gates.B record -> disabled + hint
+    page.js(
+        "(function(){ const s = JSON.parse(JSON.stringify(WB.app.live.snapshot));"
+        " s.workflow.evidence_status='SUFFICIENT';"
+        " s.workflow.evidence_checked_revision=s.workflow.plan_revision;"
+        " delete s.workflow.gates.B;"
+        " WB.app.live.snapshot=s; WB.app.live.gateBResult=null; return true; })()"
+    )
+    page.js("document.querySelector('.wb-stage-item[data-stage=\"PLAN\"]').click()")
+    page.js("(async () => { await new Promise(r => setTimeout(r, 300)); return true; })()")
+    check(
+        "SUFFICIENT 缺 Gate B passed 记录时进入 Create 禁用并如实提示",
+        page.js("document.querySelector('#btnGateBEnterCreate').disabled === true")
+        and page.js("document.querySelector('#gateBProgress').textContent").find("服务器证据状态与门禁记录不一致") >= 0,
+        page.js("document.querySelector('#gateBProgress').textContent"),
+    )
+    # scenario 6: result missing the EvidencePack id must not render details
+    page.js(
+        "(function(){ WB.app.live.gateBResult ="
+        " {task_id: WB.app.live.taskId, plan_revision: WB.app.live.snapshot.workflow.plan_revision,"
+        "  evidence_status: 'SUFFICIENT'}; return true; })()"  # no evidence_pack_id
+    )
+    page.js("document.querySelector('.wb-stage-item[data-stage=\"PLAN\"]').click()")
+    check(
+        "缺少 EvidencePack ID 的结果不展示逐段详情",
+        page.js("document.querySelector('#gateBDetails').hidden === true"), "")
+    # scenario 7: mismatched plan revision must not render details either
+    page.js(
+        "(function(){ const s = WB.app.live.snapshot;"
+        " WB.app.live.gateBResult ="
+        " {task_id: s.task.task_id, plan_revision: s.workflow.plan_revision + 5,"
+        "  evidence_pack_id: s.ground.evidence_pack_id, evidence_status: 'SUFFICIENT'};"
+        " return true; })()"
+    )
+    page.js("document.querySelector('.wb-stage-item[data-stage=\"PLAN\"]').click()")
+    check(
+        "版本不匹配的结果不展示逐段详情",
+        page.js("document.querySelector('#gateBDetails').hidden === true"), "")
+
+    # scenarios 8/9/11 run on a SECOND live task whose Gate B HTTP seam is
+    # stubbed in the browser; task creation/plan/confirm stay on the real backend.
+    def _second_task_js(stub_body: str) -> str:
+        return (
+            "(async () => {"
+            " const created = await WB.storyApi.createTask('苏绣收尾任务', '');"
+            " if (!created.ok) return 'ERR:create';"
+            " const tid = created.data.task.task_id;"
+            " const saved = await WB.storyApi.submitPlan(tid, {title: 't', central_message: 'm',"
+            "   sections: [{title: 's', purpose: 'p', evidence_ids: [], fact_gaps: []}],"
+            "   evidence_gaps: [], planning_status: 'DRAFT'});"
+            " if (!saved.ok) return 'ERR:plan';"
+            " const packId = created.data.ground.evidence_pack_id;"
+            " const origCheck = WB.storyApi.gateBCheck, origGet = WB.storyApi.getTask;"
+            " let posts = 0;"
+            + stub_body +
+            " WB.app.live.taskId = tid; WB.app.live.snapshot = saved.data;"
+            " WB.app.live.gateBInFlight = false; WB.app.live.gateBResult = null;"
+            " WB.app.live.gateBError = null;"
+            " document.querySelector('.wb-stage-item[data-stage=\"PLAN\"]').click();"
+            " await new Promise(r => setTimeout(r, 300));"
+            " document.querySelector('#confAudience').value = '美国青年';"
+            " document.querySelector('#confGenre').value = 'post';"
+            " document.querySelector('#confLanguage').value = 'English';"
+            " document.querySelector('#confPlatform').value = 'x';"
+            " document.querySelector('#btnOpenConfirm').click();"
+            " await new Promise(r => setTimeout(r, 200));"
+            " document.querySelector('#btnSubmitConfirm').click();"
+            " await new Promise(r => setTimeout(r, 1200));"
+            " const out = {posts: posts, error: WB.app.live.gateBError,"
+            "   detailHidden: document.querySelector('#gateBDetails').hidden,"
+            "   badge: document.querySelector('#gateBStatusBadge').textContent,"
+            "   taskId: WB.app.live.taskId,"
+            "   snapUnchanged: WB.app.live.snapshot.task.task_id === tid};"
+            " WB.storyApi.gateBCheck = origCheck; WB.storyApi.getTask = origGet;"
+            " return JSON.stringify(out); })()"
+        )
+
+    # scenario 8: POST succeeds but the GET read-back fails
+    r8 = json.loads(page.js(_second_task_js(
+        " WB.storyApi.gateBCheck = async () => { posts += 1;"
+        "   return {ok: true, data: {task_id: tid, plan_revision: 1,"
+        "     evidence_pack_id: packId, evidence_status: 'SUFFICIENT',"
+        "     gate_b_passed: true, central_message: {}, sections: [], gaps: [],"
+        "     fact_verification_status: 'NOT_VERIFIED'}}; };"
+        " WB.storyApi.getTask = async () => ({ok: false});"
+    )))
+    check(
+        "POST 成功但 GET 回读失败时不展示详情也不显示通过",
+        r8["posts"] == 1 and r8["detailHidden"] is True
+        and str(r8["error"]).find("尚未成功读取服务器状态") >= 0
+        and r8["badge"] != "SUFFICIENT",
+        r8,
+    )
+
+    # scenario 9: POST times out (throws) but GET shows a trusted same-version verdict
+    r9 = json.loads(page.js(_second_task_js(
+        " WB.storyApi.gateBCheck = async () => { posts += 1;"
+        "   throw new Error('simulated browser timeout'); };"
+        " WB.storyApi.getTask = async () => ({ok: true, data: {task: saved.data.task,"
+        "   ground: saved.data.ground, plan: saved.data.plan,"
+        "   joint_confirmed: true, plan_update_pending: false,"
+        "   workflow: {task_id: tid, stage: 'PLAN', status: 'IN_PROGRESS', reason: '',"
+        "     plan_revision: 1, confirmed_plan_revision: 1,"
+        "     evidence_status: 'SUFFICIENT', evidence_checked_revision: 1,"
+        "     gates: {A: {gate: 'A', decision: 'approved', decided_by: 'user'},"
+        "             B: {gate: 'B', decision: 'approved', decided_by: 'system'}}}}});"
+    )))
+    check(
+        "POST 超时后 GET 已取得同版本可信结论时展示服务器结论且不重发 POST",
+        r9["posts"] == 1 and r9["error"] in (None, "")
+        and r9["badge"] == "SUFFICIENT",
+        r9,
+    )
+
+    # scenario 11: a stale async refresh for another task must not overwrite
+    r11 = json.loads(page.js(
+        "(async () => {"
+        " const tid = WB.app.live.taskId;"
+        " const before = JSON.stringify(WB.app.live.snapshot);"
+        " const origGet = WB.storyApi.getTask;"
+        " WB.storyApi.getTask = async () => {"
+        "   WB.app.live.taskId = 'stale-other-task';"  # simulate the race
+        "   return {ok: false}; };"
+        " document.querySelector('#btnGateBRefresh').click();"
+        " await new Promise(r => setTimeout(r, 700));"
+        " WB.storyApi.getTask = origGet;"
+        " const raced = WB.app.live.taskId === 'stale-other-task';"
+        " WB.app.live.taskId = tid;"  # restore identity
+        " return JSON.stringify({raced: raced,"
+        "   snapKept: JSON.stringify(WB.app.live.snapshot) === before,"
+        "   restored: WB.app.live.taskId === tid}); })()"
+    ))
+    check(
+        "刷新收到另一个任务的旧异步响应时不覆盖当前任务",
+        r11["raced"] is True and r11["snapKept"] is True and r11["restored"] is True,
+        r11,
+    )
+
+    # ---------- closing patch: the rail and the panel share one rule ----------
+    # Each case rewrites only the server snapshot, then reads it back through
+    # the real GET path (no model call, no POST) so renderShell() re-runs.
+    def rail_case(mutations: str) -> dict:
+        return json.loads(page.js(
+            "(async () => {"
+            " const s = JSON.parse(JSON.stringify(WB.app.live.snapshot));"
+            " const origGet = WB.storyApi.getTask;"
+            + mutations +
+            " WB.storyApi.getTask = async () => ({ok: true, data: s});"
+            " document.querySelector('#btnGateBRefresh').click();"
+            " await new Promise(r => setTimeout(r, 500));"
+            " WB.storyApi.getTask = origGet;"
+            " const rail = document.querySelector('.wb-gate[data-gate=\"B\"]');"
+            " return JSON.stringify({"
+            "   state: rail.getAttribute('data-state'),"
+            "   text: rail.querySelector('[data-gate-state]').textContent,"
+            "   badge: document.querySelector('#gateBStatusBadge').textContent,"
+            "   badgeCls: document.querySelector('#gateBStatusBadge').className,"
+            "   progress: document.querySelector('#gateBProgress').textContent,"
+            "   enterDisabled: document.querySelector('#btnGateBEnterCreate').disabled}); })()"
+        ))
+
+    r_conflict = rail_case(
+        " s.workflow.evidence_status = 'CONFLICT';"
+        " s.workflow.evidence_checked_revision = s.workflow.plan_revision;"
+        " s.workflow.gates.B = {gate: 'B', decision: 'passed', decided_by: 'system'};"
+    )
+    check(
+        "CONFLICT 且存在 passed 的 B 记录时左侧门禁不显示 SUFFICIENT",
+        r_conflict["text"] == "CONFLICT" and r_conflict["state"] == "fail"
+        and r_conflict["badge"] != "SUFFICIENT",
+        r_conflict,
+    )
+
+    r_stale = rail_case(
+        " s.workflow.evidence_status = 'SUFFICIENT';"
+        " s.workflow.evidence_checked_revision = s.workflow.plan_revision - 1;"
+        " s.workflow.gates.B = {gate: 'B', decision: 'passed', decided_by: 'system'};"
+    )
+    check(
+        "SUFFICIENT 绑定过期版本时左侧门禁显示状态不一致",
+        r_stale["text"] == "状态不一致" and r_stale["state"] == "fail"
+        and "is-bad" in r_stale["badgeCls"]
+        and "服务器证据状态与门禁记录不一致" in r_stale["progress"]
+        and r_stale["enterDisabled"] is True,
+        r_stale,
+    )
+
+    r_user = rail_case(
+        " s.workflow.evidence_status = 'SUFFICIENT';"
+        " s.workflow.evidence_checked_revision = s.workflow.plan_revision;"
+        " s.workflow.gates.B = {gate: 'B', decision: 'passed', decided_by: 'user'};"
+    )
+    check(
+        "SUFFICIENT 但门禁记录非 system 判定时左侧不显示通过且禁止进入 Create",
+        r_user["text"] == "状态不一致" and r_user["state"] == "fail"
+        and "is-bad" in r_user["badgeCls"]
+        and "服务器证据状态与门禁记录不一致" in r_user["progress"]
+        and r_user["enterDisabled"] is True,
+        r_user,
+    )
+
+    r_pass = rail_case(
+        " s.workflow.evidence_status = 'SUFFICIENT';"
+        " s.workflow.evidence_checked_revision = s.workflow.plan_revision;"
+        " s.workflow.gates.B = {gate: 'B', decision: 'passed', decided_by: 'system'};"
+    )
+    check(
+        "完整可信服务器状态时左侧门禁与 Plan 面板同时显示通过",
+        r_pass["text"] == "SUFFICIENT" and r_pass["state"] == "pass"
+        and r_pass["badge"] == "SUFFICIENT" and "is-ok" in r_pass["badgeCls"]
+        and r_pass["enterDisabled"] is False,
+        r_pass,
+    )
+
     # ---------- mobile: a collapsed desktop shell must not break the grid ----------
     set_viewport(page, 375, 812)
     page.js("(async () => { await new Promise(r => setTimeout(r, 300)); return true; })()")

@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f8f7f2">
+<title>ChinaStory — 让中国故事被世界看见</title>
+<style>
+:root{--ink:#17383a;--deep:#103a40;--tea:#156f65;--tea2:#0e8373;--muted:#71877f;--line:#e4e8e2;--paper:#f8f7f2;--white:#fff;--gold:#d9a16c;--sand:#f4e2cc;--pink:#dca0a1;--mint:#e9f4ee}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC","Segoe UI",sans-serif;background:var(--paper);color:var(--ink);line-height:1.6}
+button,input,textarea,select{font:inherit}
+button{cursor:pointer}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid #abcfbf;outline-offset:2px}
+.shell{max-width:1260px;margin:auto;padding:0 48px 70px}
+.top{height:81px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e5e8e0}
+.brand{display:flex;align-items:center;gap:12px}
+.brand-mark{width:42px;height:42px;background:var(--deep);border-radius:13px;display:flex;align-items:center;justify-content:center}
+.brand-mark svg{width:26px;height:26px}
+.brand-text{font-size:21px;font-weight:800;letter-spacing:-.9px;line-height:1}
+.brand-text em{color:#c7976c;font-style:normal}
+.brand-note{font-size:10px;color:#71857f;letter-spacing:2px;margin-top:6px}
+.top-right{display:flex;gap:17px;align-items:center;font-size:12px;color:#6c847c}
+.trial-pill{border:1px solid #d8e7db;background:#f2faf4;padding:6px 11px;border-radius:50px;color:#528475;font-weight:650}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(340px,.9fr);gap:12px;min-height:260px;align-items:center;padding:40px 0 27px}
+.kicker{font:800 11px/1.5 "Segoe UI",sans-serif;color:#64857d;letter-spacing:3px}
+.hero h1{font-family:"Songti SC","STSong","SimSun",serif;font-weight:700;font-size:clamp(37px,4vw,56px);letter-spacing:-2px;line-height:1.24;margin:12px 0}
+.hero h1 span{color:var(--tea)}
+.hero p{font-size:14px;color:#637b74;max-width:550px;line-height:1.9;margin:11px 0 0}
+.hero-art{width:100%;height:237px;position:relative;overflow:hidden;border-radius:24px;background:linear-gradient(134deg,#f0eee5 0%,#e4f0e8 55%,#e9f0e8 100%)}
+.hero-art svg{width:100%;height:100%;display:block}
+.art-caption{position:absolute;left:20px;bottom:17px;color:#658179;letter-spacing:1.7px;font:600 10px Georgia,serif}
+.workflow{display:flex;align-items:center;gap:12px;margin:0 0 17px;border:1px solid #e2e9e2;background:rgba(255,255,255,.78);border-radius:15px;padding:12px 17px;width:fit-content}
+.workflow-step{display:flex;gap:9px;align-items:center;color:#91a39d;font-size:12px;font-weight:700;white-space:nowrap}
+.workflow-step .step-num{width:25px;height:25px;border-radius:50%;display:grid;place-items:center;border:1px solid #ccd8d2;font-family:Georgia,serif;font-size:12px;color:#839a91}
+.workflow-step.active{color:#17695f}.workflow-step.active .step-num{background:#17695f;color:white;border-color:#17695f}
+.workflow-step.done .step-num{background:#e6f3e9;color:#1e7361;border-color:#e6f3e9}
+.workflow-line{width:32px;height:1px;background:#d6e3dd}
+.workspace{background:#fff;border:1px solid #e5eae4;border-radius:22px;box-shadow:0 20px 55px rgba(18,65,62,.075);overflow:hidden;min-height:390px}
+.stage{display:none;animation:rise .28s ease}.stage.active{display:block}@keyframes rise{0%{opacity:0;transform:translateY(7px)}100%{opacity:1;transform:translateY(0)}}
+.stage-content{padding:33px 37px 37px}
+.stage-head{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:26px}
+.stage-head h2{font:700 26px "Songti SC","STSong","SimSun",serif;margin:0}
+.stage-head p{font-size:12px;color:#82948e;margin:6px 0 0}
+.stage-eyebrow{font:600 10px Georgia,serif;color:#aa8e72;letter-spacing:2px}
+.step-box{background:#eaf3ed;border-radius:100px;color:#47756b;font-size:11px;padding:6px 12px;white-space:nowrap}
+.topic-area{display:grid;grid-template-columns:1.23fr .77fr;gap:28px}
+.form-label{display:block;font-size:12px;font-weight:800;margin-bottom:8px}
+.topic-input{width:100%;border:1px solid #d5e0d8;background:#fbfcfa;border-radius:13px;padding:17px 18px;font-size:19px;font-weight:700;color:var(--deep);height:67px;transition:.2s}
+.topic-input:focus{border-color:#80afa1}
+.settings{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:22px 0}
+.select{width:100%;border:1px solid #dce5de;padding:11px 8px 11px 11px;background:#fff;color:#365953;border-radius:9px;font-size:12px}
+.help{margin-top:7px;font-size:11px;color:#899c92}
+.action-row{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-top:20px}
+.primary{border:0;background:var(--tea);color:#fff;border-radius:11px;display:inline-flex;align-items:center;justify-content:center;gap:12px;min-height:48px;padding:0 24px;font-size:13px;font-weight:750;box-shadow:0 9px 19px rgba(19,113,98,.15);transition:.2s}
+.primary:hover{background:#0d5b52;transform:translateY(-1px)}
+.primary:disabled{opacity:.64;cursor:default;transform:none}
+.mini-note{font-size:11px;color:#9caaa4}
+.story-card{position:relative;border-radius:17px;background:#f5f3ed;border:1px solid #eae9df;min-height:237px;padding:21px 24px;overflow:hidden}
+.story-card .en{font:italic 18px Georgia,serif;color:#b17d54}
+.story-card h3{position:relative;font:700 22px "Songti SC","SimSun",serif;margin:13px 0 8px}
+.story-card p{max-width:210px;position:relative;color:#6a8379;font-size:12px}
+.story-card svg{position:absolute;bottom:-10px;right:-7px;width:64%;height:94%;opacity:.86}
+.hairline{height:1px;background:#e6ebe5;margin:28px 0}
+.phase-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+.angle-card{padding:20px;border:1.5px solid #dfe8e0;border-radius:14px;min-height:215px;position:relative;cursor:pointer;transition:all .16s ease;text-align:left;background:#fff;color:var(--ink)}
+.angle-card:hover{border-color:#94c7ad;box-shadow:0 10px 22px rgba(34,107,91,.06)}
+.angle-card.selected{border-color:#137b6a;background:#f3f9f5;box-shadow:0 0 0 1px #137b6a}
+.card-index{display:inline-block;font:italic 20px Georgia,serif;color:#a98763}
+.card-check{position:absolute;right:17px;top:16px;width:19px;height:19px;border:1px solid #c9d9d0;border-radius:50%;display:grid;place-items:center;color:transparent}
+.selected .card-check{background:#0b7565;color:#fff;border-color:#0b7565}
+.angle-card h3{font-size:17px;line-height:1.65;margin:16px 0 9px}
+.angle-card p{font-size:12px;color:#6c8078;line-height:1.85;margin:0}
+.angle-card .angle-idea{margin-top:15px;color:#0f7569;font-size:11px;font-weight:700}
+.styled-label{color:#436f63;font-size:11px;font-weight:750}
+.outline{background:#f9faf6;border:1px solid #edf1e9;border-radius:13px;padding:15px 19px;margin:19px 0}
+.outline-title{font-size:11px;color:#8d9d92;letter-spacing:1px}
+.outline-items{display:flex;gap:13px;flex-wrap:wrap;margin-top:10px}
+.outline-item{font-size:12px;color:#497368;display:flex;align-items:center;gap:6px}
+.outline-item:before{content:"";height:5px;width:5px;border-radius:50%;background:#d2a278}
+.note-input{width:100%;border:1px solid #dce5de;border-radius:10px;padding:12px;font-size:12px;resize:vertical;min-height:48px;max-height:130px;color:#385952;outline:none}
+.note-input:focus{border-color:#8ebcaf}
+.back{border:0;background:transparent;color:#63887c;padding:11px 4px;font-size:12px;font-weight:700}
+.back:hover{color:#0d685d}
+.finish-top{display:flex;align-items:center;justify-content:space-between;margin:0 0 20px;gap:16px}
+.finish-left{display:flex;align-items:center;gap:11px}
+.finish-icon{border-radius:50%;width:39px;height:39px;display:grid;place-items:center;background:#e4f3e8;color:#11715f}
+.finish-title{font:700 25px "Songti SC","SimSun",serif;margin:0}
+.finish-text{font-size:11px;color:#86988e;margin-top:3px}
+.result-layout{display:grid;grid-template-columns:minmax(0,1.26fr) minmax(235px,.74fr);gap:19px}
+.post-preview{border:1px solid #e1e7df;background:#fff;border-radius:16px;overflow:hidden}
+.post-head{padding:14px 18px;border-bottom:1px solid #eceee9;display:flex;align-items:center;gap:10px}
+.avatar{width:35px;height:35px;display:grid;place-items:center;background:linear-gradient(145deg,#a8cdb8,#d7d8c2);border-radius:50%;color:#1c6656;font:italic bold 14px Georgia,serif}
+.account{font-size:12px;font-weight:800}.account-meta{font-size:10px;color:#8ba298;margin-top:1px}
+.post-body{padding:22px 25px 24px;white-space:pre-line;font-size:14px;line-height:1.95;color:#374e49;min-height:284px}
+.post-body:first-letter{font-weight:800}
+.post-end{border-top:1px solid #edf0e9;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;color:#8d9e94;font-size:11px}
+.result-side{background:linear-gradient(180deg,#f0f6f1,#fbfaf6);border-radius:15px;border:1px solid #e4eae2;padding:22px}
+.result-side .tiny{font:700 10px Georgia,serif;letter-spacing:2px;color:#b19b82}
+.result-side h3{font:700 21px "Songti SC","SimSun",serif;margin:13px 0 11px;line-height:1.55}
+.result-side p{font-size:12px;color:#678178;line-height:1.8}
+.result-side .rule{height:1px;background:#dbe6dc;margin:17px 0}
+.result-side .line{font-size:12px;color:#50756a;padding:7px 0;display:flex;gap:8px}
+.line .bullet{color:#c6a17e}
+.result-side .copy{width:100%;margin-top:24px}
+.progress-layer{position:fixed;z-index:50;inset:0;background:rgba(248,247,242,.73);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center}
+.progress-layer.show{display:flex}
+.progress-card{width:min(375px,calc(100vw - 40px));background:white;border-radius:20px;border:1px solid #e7eae2;box-shadow:0 22px 65px rgba(36,70,64,.13);padding:36px;text-align:center}
+.progress-symbol{width:55px;height:55px;margin:0 auto 18px;display:grid;place-items:center;border-radius:50%;background:#e6f2e9;color:#11735f;font:italic 31px Georgia,serif;animation:breathe 1.5s ease infinite alternate}
+@keyframes breathe{from{transform:scale(.95);opacity:.8}to{transform:scale(1.07);opacity:1}}
+.progress-card h3{font:700 20px "Songti SC","SimSun",serif;margin:5px 0}.progress-card p{color:#84988b;font-size:12px}
+.progress-bar{height:4px;background:#ebf1ed;border-radius:20px;margin-top:20px;overflow:hidden}
+.progress-bar span{display:block;width:0%;height:100%;background:#1a806e;transition:width .2s ease}
+.footer{border-top:1px solid #e3e9e2;margin-top:28px;display:flex;justify-content:space-between;gap:12px;padding:18px 0;color:#96a59b;font-size:10px}
+@media(max-width:1000px){.shell{padding:0 24px 50px}.hero{grid-template-columns:1fr .7fr}.topic-area{grid-template-columns:1.1fr .9fr}.settings{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:760px){.top{height:67px}.shell{padding:0 16px 40px}.top-right>span:first-child{display:none}.hero{grid-template-columns:1fr}.hero-art{display:none}.hero h1{font-size:38px}.hero{min-height:0;padding:29px 0}.stage-content{padding:22px}.topic-area,.result-layout{grid-template-columns:1fr}.phase-grid{grid-template-columns:1fr}.angle-card{min-height:135px}.settings{grid-template-columns:1fr}.stage-head h2{font-size:23px}.workflow{width:100%;justify-content:space-around;gap:5px}.workflow-line{width:14px}.workflow-step{font-size:10px;gap:4px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto!important;transition:none!important}}
+
+/* Product-facing cultural storytelling additions */
+:root{--mist:#f0f7f2;--shadow:0 14px 36px rgba(36,86,73,.07)}
+.category-label{font-size:12px;font-weight:800;color:#365f56;margin:0 0 10px}
+.category-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;margin-bottom:26px}
+.category{min-height:95px;border:1.5px solid #e0e8df;border-radius:12px;background:#fff;text-align:left;color:#526d65;padding:13px 10px 11px;display:flex;flex-direction:column;justify-content:center;gap:4px;transition:.15s}
+.category:hover{border-color:#a4c9b4;background:#f6faf7}
+.category.selected{background:#eef8f1;border-color:#168274;color:#125f56;box-shadow:inset 0 0 0 .5px #168274}
+.category .category-icon{font-size:22px;line-height:1.2}
+.category .category-name{font-size:12px;font-weight:800;white-space:nowrap;letter-spacing:-.3px}
+.category .category-sub{font-size:10px;color:#8ba097;letter-spacing:-.4px}
+.upload-box{border:1.5px dashed #b9d1c4;border-radius:13px;background:#f9fcfa;padding:15px 15px 12px;margin-top:18px;transition:.2s}
+.upload-box:hover,.upload-box.drag{border-color:#198071;background:#eff8f1}
+.upload-top{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.upload-left{display:flex;gap:11px;align-items:center}
+.upload-symbol{height:37px;width:37px;border-radius:10px;background:#e2f1e7;color:#147161;display:grid;place-items:center;font-size:22px;font-weight:bold}
+.upload-title{font-size:12px;font-weight:850;color:#315a50}
+.upload-help{color:#91a49b;font-size:10px;margin-top:1px}
+.upload-action{border:1px solid #bad6c8;background:#fff;color:#187263;border-radius:9px;padding:8px 11px;font-size:11px;font-weight:800;white-space:nowrap}
+.file-list{display:flex;gap:7px;flex-wrap:wrap;margin-top:11px}
+.file-chip{display:flex;align-items:center;gap:7px;border:1px solid #d5e5db;background:white;color:#376a5d;border-radius:20px;padding:5px 9px;font-size:10px;max-width:100%}
+.file-chip b{max-width:125px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.file-chip button{background:none;border:0;color:#a95d55;padding:0 3px;font-size:15px;line-height:1}
+.file-preview{margin-top:10px;white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;border:1px solid #dce9df;border-radius:8px;padding:11px;font-size:11px;color:#577167;max-height:105px;overflow:auto}.file-chip .preview-name{border:0;background:none;font-size:10px;padding:0;color:#376a5d;font-weight:bold;max-width:135px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.file-chip .preview-name:hover{text-decoration:underline}.inline-error{min-height:18px;font-size:11px;color:#ad5447;margin-top:3px}
+.feature-chips{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:22px}
+.feature-chips span{padding:5px 9px;border-radius:20px;background:#ecf4ee;font-size:11px;color:#547c6e}
+.knowledge-panel{display:grid;grid-template-columns:1.08fr .92fr;gap:15px;margin-top:17px}
+.knowledge-card{border:1px solid #e3eae2;background:linear-gradient(165deg,#fafdf9,#f3f8f3);border-radius:14px;padding:16px 18px;min-width:0}
+.knowledge-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:11px}
+.knowledge-heading strong{font-size:13px;color:#1d544b}
+.subtle-tag{font-size:10px;color:#548074;background:#e4f0e7;border-radius:40px;padding:4px 8px;white-space:nowrap}
+.mini-graph{width:100%;height:220px;display:block;overflow:visible}
+.mini-edge{stroke:#9ab9a9;stroke-width:1.6;opacity:.47;fill:none}
+.mini-edge.on{stroke:#187567;stroke-width:3.4;opacity:.9}
+.mini-dot{cursor:pointer}
+.mini-dot circle{fill:#e0ece5;stroke:#a1c3b3;stroke-width:1.5;transition:.15s}
+.mini-dot.on circle{fill:#c6e7d5;stroke:#197b67;stroke-width:2.7}
+.mini-dot.root circle{fill:#176f63;stroke:#176f63}
+.mini-dot text{font-size:14px;fill:#2d6258;text-anchor:middle;pointer-events:none;font-weight:bold}
+.mini-dot.root text{fill:white}
+.mini-dot:hover circle{stroke-width:3}
+.graph-caption{font-size:10px;color:#8ca096;line-height:1.5}
+.evidence-items{display:grid;gap:8px;max-height:197px;overflow-y:auto;padding-right:3px}
+.evidence-item{border:1px solid #e5ede5;background:white;border-radius:10px;text-align:left;padding:11px 12px;display:block;width:100%}
+.evidence-item:hover{border-color:#9dc4b4;background:#fff}
+.evidence-item .source-number{font:italic 13px Georgia,serif;color:#ac9275}
+.evidence-item .statement{font-size:12px;color:#395950;font-weight:800;display:block;line-height:1.65;margin-top:3px}
+.evidence-item .evidence-meta{font-size:10px;color:#7e998e;margin-top:5px;display:flex;justify-content:space-between;gap:7px}
+.small-material-note{font-size:10px;color:#6c8d82;margin:9px 0 0;line-height:1.6}
+.detail-dialog{border:none;border-radius:18px;padding:0;width:min(520px,calc(100vw - 30px));box-shadow:0 28px 95px rgba(17,55,52,.27);color:#1b4741}
+.detail-dialog::backdrop{background:rgba(14,37,41,.43)}
+.detail-pad{padding:28px 30px 27px}
+.detail-head{display:flex;justify-content:space-between;gap:10px;align-items:start}
+.detail-head h3{font:700 24px "Songti SC","SimSun",serif;margin:7px 0}
+.detail-close{border:none;background:#eff4f0;border-radius:50%;height:30px;width:30px;color:#37665b;font-size:18px}
+.detail-quote{padding:15px 18px;border-left:3px solid #d7a16d;background:#f9f5ee;font-size:13px;line-height:1.9;color:#455c55;margin:16px 0;white-space:pre-wrap}
+.detail-source{font-size:11px;color:#7c9188}
+.source-url{color:#0d7868;font-size:11px;overflow-wrap:anywhere;display:inline-block;margin-top:7px}
+.evidence-result{border-top:1px solid #e7eee8;padding:12px 19px 16px}
+.result-evidence-title{font-size:12px;font-weight:800;color:#426b60;margin-bottom:8px}
+.result-proof{display:flex;flex-wrap:wrap;gap:7px}
+.result-proof button{border:1px solid #d8e8dc;background:#f6fbf6;color:#326e5e;border-radius:18px;padding:6px 10px;font-size:11px}
+.result-proof button:hover{background:#e7f4e8}
+.selection-note{display:flex;align-items:center;gap:8px;margin-top:13px;color:#6c8e81;font-size:11px}
+.selection-note .bubble{height:7px;width:7px;border-radius:50%;background:#4a9a81}
+#stage-2 .stage-head{margin-bottom:19px}
+#stage-2 .angle-card{min-height:190px}
+#stage-2 .outline{margin-top:16px}
+#stage-1 .stage-content{padding-top:28px}
+@media(max-width:1050px){.category-grid{grid-template-columns:repeat(3,1fr)}.knowledge-panel{grid-template-columns:1fr}.mini-graph{height:184px}}
+@media(max-width:760px){.category-grid{grid-template-columns:repeat(3,1fr);gap:6px}.category{padding:11px 7px;min-height:80px}.category .category-name{font-size:10px}.category .category-sub{font-size:9px}.upload-top{align-items:flex-start}.upload-help{max-width:180px}.knowledge-panel{grid-template-columns:1fr}.mini-graph{height:170px}}
+.prototype-ribbon{position:sticky;top:0;left:0;right:0;z-index:9999;background:#103a40;color:#f8f7f2;font:600 12px/1.6 'Microsoft YaHei','PingFang SC',sans-serif;padding:7px 16px;text-align:center;letter-spacing:.02em}body{padding-top:0}</style>
+</head>
+<body>
+<div class="prototype-ribbon" role="note">交互演示原型 · 预置案例数据与故事方向，非实时后端生成</div>
+<script type="application/json" id="evidence-data">{"sx:c:001":{"claim_id":"sx:c:001","statement":"苏绣以产生地苏州命名","excerpt":"它以产生之地命名","source_title":"中国非物质文化遗产网·苏绣","source_url":"https://www.ihchina.cn/project_details/13978/"},"sx:c:003":{"claim_id":"sx:c:003","statement":"苏绣2006年列入第一批国家级非遗名录","excerpt":"公布时间：2006(第一批)","source_title":"中国非物质文化遗产网·苏绣","source_url":"https://www.ihchina.cn/project_details/13978/"},"sx:c:004":{"claim_id":"sx:c:004","statement":"沈寿创制仿真绣","excerpt":"沈寿创\"仿真绣\"","source_title":"中国非物质文化遗产网·苏绣","source_url":"https://www.ihchina.cn/project_details/13978/"},"sx:c:004b":{"claim_id":"sx:c:004b","statement":"仿真绣吸收西方绘画的明暗与透视表现方法","excerpt":"吸收西画讲究明暗和透视的优点","source_title":"苏州市地方志·苏州的文化艺术——苏绣","source_url":"https://dfzb.suzhou.gov.cn/dfzb/szdq/201812/84bb1cd237544d82968713e9464bd3dd.shtml"},"sx:c:106":{"claim_id":"sx:c:106","statement":"沈寿晚年口述《雪宧绣谱》，总结刺绣经验","excerpt":"晚年口述《雪宧绣谱》，总结刺绣经验","source_title":"中国非物质文化遗产网·苏绣","source_url":"https://www.ihchina.cn/project_details/13978/"},"sx:c:111":{"claim_id":"sx:c:111","statement":"苏绣与湘绣、粤绣、蜀绣齐名，被誉为中国四大名绣","excerpt":"与湖南的湘绣、广东的粤绣、四川的蜀绣齐名，被誉为中国四大名绣","source_title":"苏州市地方志·苏州的文化艺术——苏绣","source_url":"https://dfzb.suzhou.gov.cn/dfzb/szdq/201812/84bb1cd237544d82968713e9464bd3dd.shtml"},"sx:c:113":{"claim_id":"sx:c:113","statement":"王鏊在正德年间所撰《姑苏志》中有“精、细、雅、洁，称苏州绣”的评定","excerpt":"王鏊在正德年间所撰《姑苏志》中，有“精、细、雅、洁，称苏州绣”的评定","source_title":"苏州市地方志·苏州的文化艺术——苏绣","source_url":"https://dfzb.suzhou.gov.cn/dfzb/szdq/201812/84bb1cd237544d82968713e9464bd3dd.shtml"},"sx:c:116":{"claim_id":"sx:c:116","statement":"沈寿得夫余觉之助，吸收西洋画明暗透视优点创“仿真绣”","excerpt":"得夫余觉之助，吸收西洋画讲究明暗和透视的优点，创“仿真绣”","source_title":"苏州市地方志·苏州的文化艺术——苏绣","source_url":"https://dfzb.suzhou.gov.cn/dfzb/szdq/201812/84bb1cd237544d82968713e9464bd3dd.shtml"}}</script>
+<script type="application/json" id="seed-data">[{"title":"从江南水乡到国家级非遗：苏绣的文化地位与传承","angle":"宏观历史与文化地位视角，梳理苏绣从地方代表性工艺到国家级非物质文化遗产的发展脉络与国家认同。","message":"苏绣不仅是苏州城乡孕育的代表性工艺美术，更是位列中国“四大名绣”且受到国家级非遗保护的中华文化瑰宝。","outline":[{"title":"溯源：以地命名的苏州代表性工艺","purpose":"介绍苏绣的名称由来及其在苏州地区的深厚根基与代表性。"},{"title":"定位：中国“四大名绣”之一","purpose":"阐述苏绣在全国工艺美术史上的重要地位与行业坐标。"},{"title":"传承：国家级非物质文化遗产的认定","purpose":"展现苏绣作为传统美术在当代的非遗保护身份与国家层面的重视。"}]},{"title":"针线上的江南：苏绣与苏州城乡的生活美学","angle":"地域文化与生活美学视角，聚焦苏绣与苏州本土的共生关系，展现江南水乡的工艺基因。","message":"苏绣深深扎根于苏州城乡，是江南水乡生活美学和苏州地域文化最具代表性的物质载体。","outline":[{"title":"城乡共生：苏绣的地理分布与土壤","purpose":"描绘苏绣历史上在苏州城乡的广泛存在及其地域基因。"},{"title":"美学之巅：苏州最具代表性的工艺美术","purpose":"强调苏绣在苏州本地众多工艺中的核心地位及其美学价值。"},{"title":"文化名片：非遗时代的苏州符号","purpose":"将苏绣提升为苏州的城市文化名片，探讨其在当代的地域文化象征意义。"}]},{"title":"中国刺绣的坐标系：苏绣在“四大名绣”中的独特价值","angle":"比较与体系视角，将苏绣置于中国刺绣的大版图中，通过对比凸显其国家级非遗的标杆意义。","message":"在中国四大名绣的版图中，苏绣凭借其苏州地域特色和传统美术价值，成为国家级非物质文化遗产的重要代表。","outline":[{"title":"刺绣版图：中国“四大名绣”的格局","purpose":"建立中国刺绣的整体认知框架，引出苏绣在其中的位置。"},{"title":"核心坐标：苏绣的地域与工艺属性","purpose":"明确苏绣在四大名绣中的具体定位、地域来源和代表性。"},{"title":"国家认证：传统美术的至高荣誉","purpose":"通过国家级非遗名录的入选，印证苏绣在四大名绣乃至全国传统美术中的标杆地位。"}]}]</script>
+<div class="shell">
+  <header class="top">
+    <div class="brand"><div class="brand-mark"><svg viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M5 19.5C10 4.5 15 4 22 7.5" stroke="#ecb788" stroke-width="2.1" stroke-linecap="round"/><path d="M5 12.5c7 10 13 10 18-2" stroke="#dcf3e4" stroke-width="2" stroke-linecap="round"/><circle cx="22" cy="7" r="2.8" fill="#dca8a5"/><circle cx="5.5" cy="19.5" r="2.8" fill="#eabd8b"/></svg></div><div><div class="brand-text">ChinaStory<em>.</em></div><div class="brand-note">THE ART OF TELLING CHINA</div></div></div>
+    <div class="top-right"><span>中国故事 · 世界表达</span><span class="trial-pill">✦ 有据可循的文化故事</span></div>
+  </header>
+  <section class="hero">
+    <div><div class="kicker">CULTURE · STORY · CONNECTION</div><h1>让中国故事，<br><span>被世界看见。</span></h1><p>从中国文化出发，发现知识背后的故事。<br>选择喜欢的讲述角度，让每个灵感都有迹可循。</p></div>
+    <div class="hero-art" aria-hidden="true">
+      <svg viewBox="0 0 480 270" preserveAspectRatio="xMidYMid slice">
+        <defs><linearGradient id="silk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6f1e6"/><stop offset="1" stop-color="#d9e8de"/></linearGradient><pattern id="grain" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="1" cy="2" r=".35" fill="#9aada0" opacity=".2"/></pattern></defs>
+        <rect width="480" height="270" fill="url(#silk)"/>
+        <path d="M0 188Q105 127 220 179T480 149L480 270H0Z" fill="#d9e9df"/>
+        <path d="M0 222Q125 174 220 212T480 182L480 270H0Z" fill="#c7ded3" opacity=".73"/>
+        <path d="M60 0V270M130 0V270M200 0V270M270 0V270M340 0V270M410 0V270" stroke="#fff" stroke-width=".5" opacity=".35"/>
+        <circle cx="300" cy="121" r="103" fill="#faf5eb" stroke="#ba8e61" stroke-width="13"/>
+        <circle cx="300" cy="121" r="91" fill="none" stroke="#e7cfab" stroke-width="2"/>
+        <circle cx="300" cy="121" r="87" fill="none" stroke="#e9e5d9" stroke-width="1"/>
+        <path d="M245 175Q295 132 350 158" stroke="#68988a" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <path d="M293 155Q267 119 280 87M298 157Q319 124 310 88M294 153Q260 149 239 121M309 153Q339 151 359 118" fill="none" stroke="#426c61" stroke-width="2.2" stroke-linecap="round"/>
+        <path d="M284 92Q244 54 248 109Q273 127 284 92M310 96Q343 59 345 115Q318 128 310 96M242 125Q204 100 226 153Q259 155 242 125M347 125Q389 104 362 157Q337 151 347 125" fill="#a9c9af" stroke="#548b77" stroke-width="1.7"/>
+        <g transform="translate(297 123)"><path d="M0 0C-13-28-46-20-36-1C-50-2-41 23-14 14C-18 41 15 41 16 12C43 19 47-13 21-14C29-40-4-43 0 0Z" fill="#dfb3a9" stroke="#b57e77" stroke-width="1.9"/><path d="M-2-3Q-20-26-32-9M10-7Q26-25 22-29M14 9Q35 19 30 4M0 14Q-9 31 2 32" fill="none" stroke="#f7e3d9" stroke-width="2.4" stroke-linecap="round"/><circle cx="2" cy="1" r="8" fill="#e7bd72" stroke="#bc9861" stroke-width="1.6"/><circle cx="2" cy="1" r="3" fill="#fff0c7"/></g>
+        <path d="M387 163Q427 199 479 186" stroke="#c28777" stroke-width="2.8" fill="none" stroke-linecap="round"/><path d="M386 164L406 145L409 152Z" fill="#6e7e78"/>
+        <path d="M49 82Q99 62 138 87" fill="none" stroke="#88b3a5" stroke-width="1.5" opacity=".7"/>
+        <circle cx="88" cy="81" r="4" fill="#d4aa83"/><circle cx="124" cy="87" r="3" fill="#d4aa83"/>
+        <rect width="480" height="270" fill="url(#grain)"/>
+      </svg>
+      <div class="art-caption">A THREAD. A STORY. A BRIDGE.</div>
+    </div>
+  </section>
+  <div class="workflow" aria-label="创作步骤">
+    <div class="workflow-step active" data-step="1"><span class="step-num">1</span> 输入主题</div><div class="workflow-line"></div>
+    <div class="workflow-step" data-step="2"><span class="step-num">2</span> 选择方向</div><div class="workflow-line"></div>
+    <div class="workflow-step" data-step="3"><span class="step-num">3</span> 生成作品</div>
+  </div>
+  <main class="workspace">
+    <section class="stage active" id="stage-1">
+      <div class="stage-content">
+        <div class="stage-head"><div><div class="stage-eyebrow">STEP 01 / YOUR IDEA</div><h2>今天想讲什么中国故事？</h2><p>从一个文化主题开始，我们一起寻找更适合海外受众的讲述方式。</p></div><span class="step-box">开始创作 ✦</span></div>
+        <div class="category-label">选择文化类别 <span style="color:#97a89f;font-weight:400">/ CATEGORY</span></div><div class="category-grid" id="category-grid"><button type="button" class="category selected" data-category="0" aria-pressed="true"><span class="category-icon">✦</span><span class="category-name">非遗与传统技艺</span><span class="category-sub">刺绣、陶瓷、剪纸</span></button><button type="button" class="category" data-category="1" aria-pressed="false"><span class="category-icon">▤</span><span class="category-name">历史与文化遗产</span><span class="category-sub">古迹、典籍、丝路</span></button><button type="button" class="category" data-category="2" aria-pressed="false"><span class="category-icon">❋</span><span class="category-name">节庆与民俗</span><span class="category-sub">春节、端午、民间习俗</span></button><button type="button" class="category" data-category="3" aria-pressed="false"><span class="category-icon">❀</span><span class="category-name">艺术与美学</span><span class="category-sub">书画、戏曲、工艺</span></button><button type="button" class="category" data-category="4" aria-pressed="false"><span class="category-icon">◈</span><span class="category-name">中华饮食文化</span><span class="category-sub">茶文化、地方风味</span></button><button type="button" class="category" data-category="5" aria-pressed="false"><span class="category-icon">◎</span><span class="category-name">当代中国故事</span><span class="category-sub">城市、科技、生活</span></button></div><div class="topic-area">
+          <div>
+            <label class="form-label" for="topic">文化主题</label><input id="topic" class="topic-input" maxlength="40" value="" placeholder="请自己输入主题，例如：苏绣" autocomplete="off">
+            <div class="help">自己输入你想讲的故事，例如「苏绣」。</div><div class="inline-error" id="topic-error" aria-live="polite"></div>
+            <div class="upload-box" id="upload-area">
+  <div class="upload-top"><div class="upload-left"><div class="upload-symbol">↥</div><div><div class="upload-title">上传你的参考资料 <span style="color:#94a99d;font-weight:400">（选填）</span></div><div class="upload-help">可拖放文件 · TXT / MD / PDF / Word · 最多 3 份</div></div></div><button class="upload-action" type="button" id="upload-trigger">选择文件 ＋</button></div>
+  <input id="upload-input" type="file" accept=".txt,.md,.markdown,.csv,.json,.pdf,.docx" multiple hidden>
+  <div class="file-list" id="file-list"></div><div class="file-preview" id="file-preview" hidden></div>
+  <div class="inline-error" id="upload-error" aria-live="polite"></div>
+</div>
+<div class="settings">
+              <div><label class="form-label" for="audience">目标受众</label><select id="audience" class="select"><option value="culture">海外文化爱好者</option><option value="youth">海外青年群体</option><option value="general">国际普通受众</option></select></div>
+              <div><label class="form-label" for="platform">发布平台</label><select id="platform" class="select"><option value="instagram">Instagram</option><option value="x">X</option></select></div>
+              <div><label class="form-label" for="language">内容语言</label><select id="language" class="select"><option value="en">English</option><option value="zh">中文</option></select></div>
+            </div>
+            <div class="action-row"><button id="ideas-btn" class="primary">生成故事方向 <span aria-hidden="true">↗</span></button><span class="mini-note">从文化知识中发现故事灵感</span></div>
+          </div>
+          <div class="story-card">
+            <svg viewBox="0 0 230 220" aria-hidden="true"><path d="M67 214Q35 144 84 79Q124 29 189 44" fill="none" stroke="#bad6c7" stroke-width="23" stroke-linecap="round"/><path d="M80 213Q41 154 104 104Q150 67 209 96" fill="none" stroke="#eed7bf" stroke-width="9" stroke-linecap="round"/><path d="M88 183Q112 141 137 117Q161 93 190 105" fill="none" stroke="#b98e86" stroke-width="2"/><path d="M116 153Q94 129 106 112Q123 100 137 121Q153 93 171 110Q182 128 144 144Z" fill="#dca9a7" stroke="#b8807b"/><path d="M153 143Q184 162 201 145" fill="none" stroke="#649a84" stroke-width="4" stroke-linecap="round"/><path d="M170 151Q167 131 187 124" fill="none" stroke="#649a84" stroke-width="3" stroke-linecap="round"/><circle cx="130" cy="131" r="7" fill="#e6bd81"/></svg>
+            <div class="en">Every craft has a story.</div><h3>一针一线之间，<br>自有万千故事。</h3><p>选一个主题，再选一种你喜欢的讲述方式。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="stage" id="stage-2">
+      <div class="stage-content">
+        <div class="stage-head"><div><div class="stage-eyebrow">STEP 02 / STORY DIRECTIONS</div><h2>为你推荐三种故事方向</h2><p>根据文化知识与叙事线索，选择你最想讲述的故事。</p></div><span class="step-box" id="topic-pill">文化主题</span></div>
+        <div class="feature-chips"><span id="chosen-category-chip">✦ 非遗与传统技艺</span><span>◇ 知识关系参考</span><span>◉ 可追溯的事实依据</span><span id="uploaded-count" style="display:none"></span></div>
+<div class="phase-grid" id="idea-cards"></div>
+<div class="knowledge-panel" id="knowledge-panel">
+  <div class="knowledge-card"><div class="knowledge-heading"><strong>✦ 这个方向，关联了哪些文化知识？</strong><span class="subtle-tag">知识关系</span></div>
+    <svg class="mini-graph" viewBox="0 0 700 270" aria-label="苏绣知识关系线索" role="img" id="mini-graph"></svg>
+    <div class="graph-caption">点击关系节点，查看相应的事实及资料依据。</div>
+  </div>
+  <div class="knowledge-card"><div class="knowledge-heading"><strong>◉ 有据可循的故事线索</strong><span class="subtle-tag" id="source-count">3 条参考事实</span></div>
+    <div class="evidence-items" id="evidence-items"></div>
+    <div class="small-material-note" id="material-note"></div>
+  </div>
+</div>
+        <div class="outline" id="selected-outline"></div>
+        <label class="styled-label" for="feedback">希望故事特别突出什么？（选填）</label>
+        <input class="note-input" id="feedback" value="从一件精美绣品的画面切入，突出文化传承，避免虚构人物。" maxlength="180" placeholder="例如：希望开头更有画面感、语言更适合年轻人…">
+        <div class="action-row"><button id="compose-btn" class="primary">确定这个方向，生成内容 ↗</button><button id="back-to-1" class="back">← 修改主题</button></div>
+      </div>
+    </section>
+    <section class="stage" id="stage-3">
+      <div class="stage-content">
+        <div class="finish-top"><div class="finish-left"><div class="finish-icon">✓</div><div><h2 class="finish-title">你的故事已经写好了</h2><div class="finish-text" id="generated-meta">English · Instagram · 苏绣</div></div></div><span class="step-box">创作完成</span></div>
+        <div class="result-layout">
+          <div class="post-preview"><div class="post-head"><div class="avatar">CS</div><div><div class="account">ChinaStory</div><div class="account-meta" id="post-meta">A story from China · Instagram</div></div></div><div class="post-body" id="post-text"></div><div class="post-end"><span>Made of stories, shared with the world.</span><span id="length-stat"></span></div>
+<div class="evidence-result" id="result-proof-area"><div class="result-evidence-title">✦ 这篇故事参考的文化依据</div><div class="result-proof" id="result-proofs"></div></div>
+</div>
+          <div class="result-side"><div class="tiny">YOUR CREATIVE CHOICE</div><h3 id="final-title">针线上的江南</h3><p id="final-angle"></p><div class="rule"></div><div class="line"><span class="bullet">✦</span><span id="summary-platform">英文 · Instagram</span></div><div class="line"><span class="bullet">✦</span><span id="summary-audience">海外文化爱好者</span></div><button class="primary copy" id="copy-btn">复制文案 ↗</button><button class="back" id="redo-btn" style="width:100%;margin-top:10px">← 重新选择故事方向</button></div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="footer"><span>© ChinaStory · 中国故事国际传播创作平台</span><span>产品体验演示 · 推荐与成文采用预置案例，上传材料仅供本地预览</span></footer>
+</div>
+<dialog id="detail-dialog" class="detail-dialog" aria-label="文化证据来源"><div class="detail-pad"><div class="detail-head"><div><div class="stage-eyebrow">CULTURAL EVIDENCE</div><h3 id="detail-title">来源依据</h3></div><button id="detail-close" class="detail-close" type="button" aria-label="关闭">×</button></div><div class="detail-quote" id="detail-excerpt"></div><div class="detail-source" id="detail-source"></div><a id="detail-link" class="source-url" href="#" target="_blank" rel="noopener noreferrer">查看公开来源 ↗</a></div></dialog>
+<div id="progress" class="progress-layer" role="status" aria-live="polite" aria-hidden="true"><div class="progress-card"><div class="progress-symbol">✧</div><h3 id="progress-title">正在构思故事方向…</h3><p id="progress-sub">一点文化，一点灵感，正在串联故事。</p><div class="progress-bar"><span id="progress-fill"></span></div></div></div>
+<script>
+(function(){
+"use strict";
+const SEED=JSON.parse(document.getElementById('seed-data').textContent);
+const $=id=>document.getElementById(id);
+const clean=s=>String(s??'').trim();
+const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','&quot;': '&quot;',"'":'&#39;'}[c]));
+let topic='',options=[],chosen=0,stage=1,isBusy=false,output='';
+const EVIDENCE=JSON.parse(document.getElementById('evidence-data').textContent);
+const PROOFS=[['sx:c:001','sx:c:003','sx:c:106'],['sx:c:001','sx:c:004','sx:c:004b'],['sx:c:111','sx:c:003','sx:c:113']];
+const GRAPH_NODE_EVIDENCE={suzhou:'sx:c:001',heritage:'sx:c:003',four:'sx:c:111',fangzhen:'sx:c:004',shen:'sx:c:004',painting:'sx:c:004b',root:'sx:c:001'};
+let category=0,attachments=[];
+const SUZHOU=/苏绣|suzhou|su embroidery|suxiu/i;
+const isSu=()=>SUZHOU.test(topic);
+function enterStep(n){
+ stage=n;document.querySelectorAll('.stage').forEach(s=>s.classList.toggle('active',s.id==='stage-'+n));
+ document.querySelectorAll('.workflow-step').forEach(s=>{let i=Number(s.dataset.step);s.classList.toggle('active',i===n);s.classList.toggle('done',i<n)});
+ if(n===2){$('topic-pill').textContent=topic;renderOptions()}if(n===3)renderOutput();
+ document.querySelector('.workflow').scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+}
+function waiting(title,sub,callback){
+ if(isBusy)return;isBusy=true;
+ $('progress-title').textContent=title;$('progress-sub').textContent=sub;
+ $('progress').classList.add('show');$('progress').setAttribute('aria-hidden','false');
+ $('progress-fill').style.width='7%';
+ const duration=1250;
+ let started=performance.now();
+ function tick(t){const p=Math.min(1,(t-started)/duration);$('progress-fill').style.width=Math.round(7+93*p)+'%';if(p<1)requestAnimationFrame(tick)}
+ requestAnimationFrame(tick);
+ setTimeout(()=>{$('progress').classList.remove('show');$('progress').setAttribute('aria-hidden','true');isBusy=false;callback()},duration);
+}
+function storyOptions(){
+ if(isSu())return SEED.map(o=>({...o,outline:o.outline.map(s=>({...s}))}));
+ return [
+  {title:'从'+topic+'出发：一段文化记忆',angle:'以历史与当代生活的连接为主线，向第一次了解这一主题的读者介绍它的文化意义。',message:'以'+topic+'为入口，发现文化记忆如何被传递。',outline:[{title:'故事从何而来'},{title:'文化的独特魅力'},{title:'今天如何理解它'}]},
+  {title:'藏在日常里的'+topic,angle:'从亲近的生活场景切入，用温暖的细节拉近文化与海外受众的距离。',message:'从生活细节认识'+topic+'的美感。',outline:[{title:'一个鲜活的场景'},{title:'日常中的文化'},{title:'与世界的对话'}]},
+  {title:'年轻视角下的'+topic,angle:'以提问和视觉画面吸引年轻读者，讨论传统文化如何继续被理解与讲述。',message:'从新的视角重新发现'+topic+'。',outline:[{title:'引人入胜的开头'},{title:'文化的核心表达'},{title:'留给今天的问题'}]}
+ ];
+}
+function renderOptions(){
+ $('idea-cards').innerHTML=options.map((o,i)=>`<button type="button" class="angle-card ${i===chosen?'selected':''}" data-choose="${i}" aria-pressed="${i===chosen}"><span class="card-index">0${i+1}</span><span class="card-check">✓</span><h3>${escapeHtml(o.title)}</h3><p>${escapeHtml(o.angle)}</p><div class="angle-idea">${i===chosen?'✓ 已选择这个方向':'点击选择方向 →'}</div></button>`).join('');
+ $('idea-cards').querySelectorAll('[data-choose]').forEach(b=>b.onclick=()=>{chosen=Number(b.dataset.choose);renderOptions()});
+ renderKnowledge();
+ const o=options[chosen];
+ $('selected-outline').innerHTML=`<div class="outline-title">这个故事将这样展开</div><div class="outline-items">${(o.outline||[]).map(s=>`<div class="outline-item">${escapeHtml(s.title)}</div>`).join('')}</div>`;
+}
+$('ideas-btn').addEventListener('click',()=>{
+ const t=clean($('topic').value);if(!t){$('topic-error').textContent='请先输入一个想分享的中国文化主题。';$('topic').focus();return} $('topic-error').textContent='';
+ topic=t;options=storyOptions();chosen=0;
+ waiting('正在构思故事方向…','从不同视角，为你的主题寻找表达灵感。',()=>enterStep(2));
+});
+$('topic').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('ideas-btn').click()}});
+$('back-to-1').onclick=()=>enterStep(1);
+$('compose-btn').onclick=()=>waiting('正在写下你的故事…','让选定的叙事方向变成适合分享的内容。',()=>enterStep(3));
+$('redo-btn').onclick=()=>enterStep(2);
+const postSeeds={
+ en:[
+`At first glance, it looks like a painting. Look closer: every shade has been made with thread. ✨
+
+In Suzhou, the art of embroidery has long been part of the city's cultural identity. Known as Su embroidery, it is one of China's Four Famous Embroideries and was included in the first national intangible cultural heritage list in 2006.
+
+A story like this isn't only about exquisite skill. It's also about memory: how an art form travels across generations, and why its beauty can still spark curiosity today.
+
+Which detail would catch your eye first — the colors, the texture, or the patience behind each stitch?
+
+#SuzhouEmbroidery #ChineseCulture #IntangibleHeritage #ArtAndCulture`,
+`Imagine a quiet moment in Suzhou: silk catches the light, and a patient stitch turns a simple thread into a scene. 🌿
+
+Su embroidery takes its name from the city of Suzhou. Rooted in local craftsmanship, it offers a glimpse of how art can become part of a place's everyday identity.
+
+The fascination lies in the details. A single line of thread invites us to slow down and look again — at color, care, and the human attention woven into making.
+
+If you could take home one small piece of Suzhou, what would you want it to tell you?
+
+#Suzhou #SuzhouEmbroidery #CraftStories #CultureInEverydayLife`,
+`Four famous embroidery traditions. Many ways of telling China's cultural stories. 🧵
+
+Su embroidery, named after Suzhou, belongs to China's Four Famous Embroideries alongside Xiang, Yue and Shu embroidery. Each name points to a distinct regional tradition — a reminder that cultural heritage is never just one story.
+
+Su embroidery was also included in China's first national intangible cultural heritage list in 2006.
+
+What makes a tradition memorable to someone meeting it for the first time? Sometimes the answer starts with a place, a craft, and a single thread.
+
+#SuzhouEmbroidery #ChineseHeritage #FourFamousEmbroideries`
+ ],
+ zh:[
+`乍看是一幅画，走近才发现：光影与层次，竟由一根根丝线织就。✨
+
+在苏州，刺绣是绵延于城市文化记忆中的传统技艺。苏绣位列中国“四大名绣”，并于2006年列入第一批国家级非物质文化遗产名录。
+
+一件绣品不只呈现技巧，也记录着时间与耐心。今天，当我们重新凝视这些细密的针脚，也在重新理解传统文化怎样被看见、被珍惜。
+
+你最想先看见它的颜色、纹理，还是每一针背后的故事？
+
+#苏绣 #苏州 #非物质文化遗产 #中国文化`,
+`想象苏州的一段安静时光：光落在丝线上，细密针脚慢慢勾勒出景致。🌿
+
+苏绣因苏州而得名，凝结着江南地区的工艺与生活美学。让人着迷的，并不只是精巧的画面，还有细节中透出的耐心与心意。
+
+从一个绣纹开始，我们或许就能走近一座城市，理解它如何把审美藏进日常。
+
+如果带走一件来自苏州的作品，你希望它讲述怎样的故事？
+
+#苏绣 #江南美学 #传统工艺`,
+`说起中国刺绣，你听过“四大名绣”吗？🧵
+
+苏绣、湘绣、粤绣、蜀绣，共同展现了丰富的地域工艺传统。其中，苏绣源自苏州，并于2006年列入第一批国家级非物质文化遗产名录。
+
+不同的地区、不同的针线表达，汇聚成多样的文化风景。
+
+当传统手艺走向世界，或许最好的开端，是从一件作品认识它所来自的地方。
+
+#四大名绣 #苏绣 #中国文化`
+ ]
+};
+function makeGeneric(){
+ const t=topic,lang=$('language').value,idx=chosen;
+ if(lang==='zh')return [
+`从${t}出发，我们看到的不止一个文化名称，更是一种值得被慢慢认识的故事。\n\n它的起源、细节与当代意义，可以成为一次跨文化交流的开始。\n\n如果第一次向海外朋友介绍${t}，你会从哪一个画面讲起？\n\n#中国文化 #文化故事`,
+`一个生活场景，也许比一段定义更能让人记住${t}。\n\n我们试着放慢脚步，关注其中的细节、审美与人与文化之间的联系。\n\n最打动你的，会是什么？\n\n#文化分享 #中国故事`,
+`如果用今天的眼光重新理解${t}，你最想提出什么问题？\n\n文化并不是只属于过去的词语。每一次新的观看与交流，都为理解它提供了新的入口。\n\n#文化传承 #世界对话`
+ ][idx];
+ return [
+`What can ${t} tell us about a culture? ✨\n\nEvery tradition carries layers of meaning: a place, a history, and the people who give it a voice.\n\nHere is an invitation to look closer, ask questions, and discover a story worth sharing across borders.\n\nWhat would you want to know first?\n\n#CulturalStories #DiscoverChina`,
+`A small detail can open a whole world. 🌿\n\nLet's approach ${t} through moments of everyday life — the textures, choices, and memories that make culture feel personal.\n\nSometimes, the best way to discover something new is to slow down and take a closer look.\n\n#CultureAndLife #DiscoverChina`,
+`What would ${t} mean to a new generation? ✨\n\nA cultural story grows when people ask fresh questions about traditions, meaning, and identity. Rather than assuming the answers, let's begin with curiosity.\n\nWhat would your first question be?\n\n#CultureToday #DiscoverChina`
+ ][idx];
+}
+function finalText(){
+ const lang=$('language').value,platform=$('platform').value,feedback=clean($('feedback').value);
+ let text=isSu()?postSeeds[lang][chosen]:makeGeneric();
+ const wantsYoung=/年轻|青年|传承|新一代|youth|young/i.test(feedback);
+ const wantsVisual=/画面|视觉|开头|场景|picture|visual|scene/i.test(feedback);
+ if(wantsYoung&&chosen!==0){const extra=lang==='zh'?'而新的目光，也能让传统技艺开启新的对话。':'A fresh generation of viewers can discover new questions in an old tradition.';text=text.replace(/\n\n(?=[^\n]*#)/,'\n\n'+extra+'\n\n')}
+ if(wantsVisual&&!isSu())text=(lang==='zh'?'想象眼前展开一个与'+topic+'有关的文化场景。\n\n':'Imagine a scene shaped by '+topic+'.\n\n')+text;
+ if(platform==='x'){
+  const core=text.split(/\n\n#/)[0]; const reduced=core.replace(/\s+/g,' ').trim();const max=lang==='zh'?122:250;
+  text=reduced.slice(0,max).replace(/[\s，,。.]+$/,'')+(reduced.length>max?'…':'')+(lang==='zh'?' #中国故事':' #DiscoverChina');
+ }
+ return text;
+}
+function renderOutput(){
+ output=finalText();
+ const lang=$('language').value,platform=$('platform').value;
+ const plat=platform==='x'?'X':'Instagram';
+ const lng=lang==='en'?'English':'中文';
+ renderResultProofs();
+ $('generated-meta').textContent=lng+' · '+plat+' · '+topic;
+ $('post-meta').textContent=topic+' · '+plat;
+ $('post-text').textContent=output;
+ $('length-stat').textContent=output.length+' 字符';
+ $('final-title').textContent=options[chosen].title;
+ $('final-angle').textContent=options[chosen].message||options[chosen].angle;
+ $('summary-platform').textContent=lng+' · '+plat;
+ $('summary-audience').textContent=$('audience').options[$('audience').selectedIndex].textContent;
+ $('copy-btn').textContent='复制文案 ↗';
+}
+$('copy-btn').addEventListener('click',async()=>{
+ const btn=$('copy-btn');try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(output)}else{
+  const t=document.createElement('textarea');t.value=output;t.style.cssText='position:fixed;top:-9999px;opacity:0';document.body.appendChild(t);t.focus();t.select();if(!document.execCommand('copy'))throw new Error('copy');t.remove();
+ }btn.textContent='已复制 ✓';setTimeout(()=>{btn.textContent='复制文案 ↗'},2100)}
+ catch(e){btn.textContent='请选中文字复制';setTimeout(()=>{btn.textContent='复制文案 ↗'},2100)}
+});
+
+// User-selectable culture category. The topic is intentionally never autofilled.
+const CATEGORY_NAMES=['非遗与传统技艺','历史与文化遗产','节庆与民俗','艺术与美学','中华饮食文化','当代中国故事'];
+document.querySelectorAll('[data-category]').forEach(b=>b.addEventListener('click',()=>{
+ category=Number(b.dataset.category);
+ document.querySelectorAll('[data-category]').forEach(x=>{const sel=Number(x.dataset.category)===category;x.classList.toggle('selected',sel);x.setAttribute('aria-pressed',String(sel))});
+}));
+const upl=$('upload-input'),ulArea=$('upload-area');
+$('upload-trigger').onclick=()=>upl.click();
+async function addFiles(fileList){
+ $('upload-error').textContent='';
+ for(const file of [...fileList]){
+  if(attachments.length>=3){$('upload-error').textContent='最多上传三份资料。';break}
+  if(file.size>5*1024*1024){$('upload-error').textContent='单份资料不能超过 5 MB。';continue}
+  if(attachments.some(f=>f.name===file.name&&f.size===file.size))continue;
+  const ext=(file.name.split('.').pop()||'').toLowerCase();
+  if(!['txt','md','markdown','csv','json','pdf','docx'].includes(ext)){$('upload-error').textContent='当前支持 TXT、MD、JSON、CSV、PDF、DOCX。';continue}
+  let preview='';
+  if(['txt','md','markdown','csv','json'].includes(ext)){
+    try{preview=(await file.text()).slice(0,600).trim()}catch(e){preview='文本读取失败'}
+  }
+  attachments.push({name:file.name,size:file.size,ext,preview});
+ }
+ renderFiles();
+}
+function renderFiles(){
+ $('file-list').innerHTML=attachments.map((f,i)=>`<div class="file-chip"><span>▤</span><button class="preview-name" type="button" data-preview="${i}" title="预览 ${escapeHtml(f.name)}">${escapeHtml(f.name)}</button><button type="button" data-remove="${i}" aria-label="移除文件">×</button></div>`).join('');
+ $('file-list').querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{attachments.splice(Number(b.dataset.remove),1);$('file-preview').hidden=true;renderFiles()});
+ $('file-list').querySelectorAll('[data-preview]').forEach(b=>b.onclick=()=>{
+  const f=attachments[Number(b.dataset.preview)];
+  $('file-preview').textContent=f.preview ? f.preview : '文件已添加。本地演示页仅展示 PDF / DOCX 的文件信息，未解析正文。';
+  $('file-preview').hidden=false;
+ });
+}
+upl.onchange=()=>{addFiles(upl.files);upl.value=''};
+ulArea.addEventListener('dragover',e=>{e.preventDefault();ulArea.classList.add('drag')});
+ulArea.addEventListener('dragleave',e=>{if(!ulArea.contains(e.relatedTarget))ulArea.classList.remove('drag')});
+ulArea.addEventListener('drop',e=>{e.preventDefault();ulArea.classList.remove('drag');addFiles(e.dataTransfer.files)});
+// Compact graph is an illustrative selection of actual submitted Neo4j cultural edges.
+const GN=[
+ {id:'root',name:'苏绣',x:310,y:128,r:33},
+ {id:'suzhou',name:'苏州',x:104,y:61,r:29},
+ {id:'heritage',name:'非遗名录',x:104,y:208,r:33},
+ {id:'four',name:'四大名绣',x:508,y:49,r:36},
+ {id:'fangzhen',name:'仿真绣',x:508,y:139,r:34},
+ {id:'shen',name:'沈寿',x:497,y:238,r:30},
+ {id:'painting',name:'西画技法',x:661,y:143,r:34}
+];
+const GE=[['root','suzhou'],['root','heritage'],['root','four'],['root','fangzhen'],['shen','fangzhen'],['fangzhen','painting']];
+const FOCUS=[['root','suzhou','heritage','four'],['root','suzhou','fangzhen','shen','painting'],['root','four','suzhou','heritage']];
+const svgNS='http://www.w3.org/2000/svg';
+function sNode(type,attrs){const e=document.createElementNS(svgNS,type);Object.entries(attrs).forEach(([k,v])=>e.setAttribute(k,v));return e}
+function drawMiniGraph(){
+ const svg=$('mini-graph');svg.replaceChildren();
+ const active=new Set(FOCUS[chosen]);
+ const find=id=>GN.find(n=>n.id===id);
+ for(const[a,b] of GE){
+  const x=find(a),y=find(b);const on=active.has(a)&&active.has(b);
+  const e=sNode('line',{x1:x.x,y1:x.y,x2:y.x,y2:y.y,class:'mini-edge'+(on?' on':'')});svg.appendChild(e)
+ }
+ for(const n of GN){
+  const sel=active.has(n.id),g=sNode('g',{class:'mini-dot'+(sel?' on':'')+(n.id==='root'?' root':'')});
+  const circ=sNode('circle',{cx:n.x,cy:n.y,r:n.r});g.appendChild(circ);
+  const text=sNode('text',{x:n.x,y:n.y+5});text.textContent=n.name;g.appendChild(text);
+  g.addEventListener('click',()=>openEvidence(GRAPH_NODE_EVIDENCE[n.id]));
+  const title=sNode('title',{});title.textContent='查看「'+n.name+'」的出处';g.appendChild(title);
+  svg.appendChild(g);
+ }
+}
+function selectedEvidence(){
+ return isSu()?PROOFS[chosen].map(id=>EVIDENCE[id]).filter(Boolean):[];
+}
+function renderKnowledge(){
+ $('chosen-category-chip').textContent='✦ '+CATEGORY_NAMES[category];
+ $('uploaded-count').style.display=attachments.length?'inline-block':'none';
+ $('uploaded-count').textContent='▤ 已添加 '+attachments.length+' 份资料';
+ $('material-note').textContent=attachments.length?
+     ('你添加的资料：'+attachments.map(f=>f.name).join('、')+'。本地保存预览，不上传服务器。'):
+     '点击事实条目，可以查看原文摘录和公开来源。';
+ const items=selectedEvidence();
+ $('source-count').textContent=isSu()?items.length+' 条参考事实':'待补充来源';
+ $('knowledge-panel').style.display=isSu()?'grid':'grid';
+ if(isSu()){
+  drawMiniGraph();
+  $('evidence-items').innerHTML=items.map((e,i)=>`<button class="evidence-item" type="button" data-proof="${escapeHtml(e.claim_id)}"><span class="source-number">0${i+1} / STORY EVIDENCE</span><span class="statement">${escapeHtml(e.statement)}</span><span class="evidence-meta"><span>${escapeHtml(e.source_title)}</span><span>追溯出处 ↗</span></span></button>`).join('');
+ }else{
+  $('mini-graph').replaceChildren();
+  const blank=sNode('text',{x:'350',y:'120','text-anchor':'middle',fill:'#80988d','font-size':'18'});
+  blank.textContent='此主题暂未匹配苏绣案例知识关系';$('mini-graph').appendChild(blank);
+  $('evidence-items').innerHTML='<div class="small-material-note">目前没有匹配到该主题的预置证据。仍可探索创意方向；具体事实需后续补充资料核查。</div>';
+ }
+ $('evidence-items').querySelectorAll('[data-proof]').forEach(b=>b.onclick=()=>openEvidence(b.dataset.proof));
+}
+function openEvidence(id){
+ const e=EVIDENCE[id];if(!e)return;
+ $('detail-title').textContent=e.statement;
+ $('detail-excerpt').textContent='“'+e.excerpt+'”';
+ $('detail-source').textContent='来源：'+e.source_title;
+ const url=new URL(e.source_url);
+ if(url.protocol==='https:'&&['www.ihchina.cn','dfzb.suzhou.gov.cn'].includes(url.hostname)){
+  $('detail-link').href=url.href;$('detail-link').style.display='inline-block';
+ }else{$('detail-link').style.display='none'}
+ const dialog=$('detail-dialog');
+ if(typeof dialog.showModal==='function')dialog.showModal();
+ else dialog.setAttribute('open','');
+}
+$('detail-close').onclick=()=>{const d=$('detail-dialog');if(typeof d.close==='function')d.close();else d.removeAttribute('open')};
+function renderResultProofs(){
+ const items=selectedEvidence(),area=$('result-proof-area');
+ area.style.display=items.length?'block':'none';
+ $('result-proofs').innerHTML=items.map(e=>`<button type="button" data-result-proof="${escapeHtml(e.claim_id)}">◉ ${escapeHtml(e.statement.length>18?e.statement.slice(0,17)+'…':e.statement)}</button>`).join('');
+ $('result-proofs').querySelectorAll('[data-result-proof]').forEach(b=>b.onclick=()=>openEvidence(b.dataset.resultProof));
+}
+
+})();
+</script>
+</body>
+</html>

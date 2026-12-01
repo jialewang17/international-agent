@@ -38,4 +38,4 @@ Evaluation Skill 只负责 ChinaStory Evaluation Pipeline 的 **Part 3：内容�
 
 ## 5. 修改依据
 
-逐条参见 [Evaluation v5.1 修改证据表](evaluation/Evaluation_v5.1_Changes_and_Evidence.md)，包含 V51-01–V51-12 的内部基线、官方资料、工程判断及测试项。
+逐条参见 [Evaluation v5.1 修改证据表](../../evaluation/Evaluation_v5.1_Changes_and_Evidence.md)，包含 V51-01–V51-12 的内部基线、官方资料、工程判断及测试项。

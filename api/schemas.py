@@ -256,7 +256,17 @@ class HumanReviewDecision(BaseModel):
 class PostGenerateRequest(BaseModel):
     # I1 additive binding: callers may join generation to an existing task;
     # blank keeps legacy clients working and the API assigns a fresh task id.
-    task_id: str = ""
+    # S0-2B: a non-blank id must name a task that already exists (Story Task,
+    # legacy workflow task, or a task this endpoint created) — else 404.
+    task_id: str = Field(
+        default="",
+        description=(
+            "可选。留空则由服务端分配新任务并创建 V1；"
+            "非空时必须指向已存在的任务（Story Task、旧版 workflow 任务，"
+            "或本接口创建过的任务），否则返回 404。"
+            "Story Task 的正式生成链路尚未接入，通过门禁后返回 409。"
+        ),
+    )
     theme: str = ""
     # I2 SPEC §5.1 Define inputs (additive; blank keeps legacy clients working).
     # topic 与 theme 语义等价，二者至少填一个；goal/audience 进入成稿 brief。

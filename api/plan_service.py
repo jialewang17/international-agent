@@ -76,10 +76,14 @@ def _default_model() -> Any:
             profile="text_generation", timeout=PLAN_MODEL_TIMEOUT_SECONDS
         )
     except Exception as exc:  # credentials missing, bad config, no sdk ...
+        # Fixed client-facing text. The exception message may quote the
+        # base_url, an auth header or a filesystem path, and an empty message
+        # used to raise IndexError via ``str(exc).splitlines()[0]``.
+        logger.error("plan model client unavailable: %s", type(exc).__name__)
         raise PlanServiceError(
             "MODEL_UNAVAILABLE",
-            f"规划模型客户端不可用（未伪造方案）：{type(exc).__name__}: "
-            + str(exc).splitlines()[0][:300],
+            "规划模型客户端不可用（未伪造方案）；请检查模型配置与 API Key。"
+            f"（{type(exc).__name__}）",
         ) from exc
 
 
@@ -89,10 +93,13 @@ def _call_model(model: Any, prompt: str) -> str:
     try:
         result = model.invoke([HumanMessage(content=prompt)])
     except Exception as exc:
+        # Same rule as above: provider SDK errors can echo the request URL,
+        # headers and credentials, and may carry an empty message.
+        logger.error("plan model call failed: %s", type(exc).__name__)
         raise PlanServiceError(
             "MODEL_CALL_FAILED",
-            f"规划模型调用失败（未伪造方案）：{type(exc).__name__}: "
-            + str(exc).splitlines()[0][:300],
+            "规划模型调用失败（未伪造方案）；请稍后重试或检查网络与模型配置。"
+            f"（{type(exc).__name__}）",
         ) from exc
     try:
         return result.content or ""

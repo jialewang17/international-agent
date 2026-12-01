@@ -72,11 +72,11 @@ python -m unittest discover -s tests -p 'test_*.py' -v  # 包含目录结构与�
 
 ## 5. 改动追溯与验收
 
-- [逐处修改、证据类型、来源与测试](docs/evaluation/Evaluation_v5.1_Changes_and_Evidence.md)
-- [逐文件 SHA-256 变动清单](docs/evaluation/Evaluation_v5.1_File_Change_Manifest.md)
-- [新目录和评测的测试计划](docs/evaluation/Evaluation_v5.1_Test_Plan.md)
+- [逐处修改、证据类型、来源与测试](evaluation/Evaluation_v5.1_Changes_and_Evidence.md)
+- [逐文件 SHA-256 变动清单](evaluation/Evaluation_v5.1_File_Change_Manifest.md)
+- [新目录和评测的测试计划](evaluation/Evaluation_v5.1_Test_Plan.md)
 - [Backend 接线检查](handoff-to-backend/06-evaluation-v5.1-integration.md)
-- [v4.1 原历史资料](docs/evaluation/history/Evaluation_v4.1_Changes_and_Evidence.md)
+- [v4.1 原历史资料](evaluation/Evaluation_v4.1_Changes_and_Evidence.md)
 
 尚未进行真实 AI Judge 的运行与人工一致性实验。**程序通过测试仅证明静态数据约束满足预期，不能证明六维评分准确**。
 

@@ -1,5 +1,7 @@
 # Code Alignment v2.1
 
+> **历史文档（归档于 2026-11-30）**：本文对应 v2.1 时期的开发或验收记录，不再作为当前实现依据。原始内容与当时的验收结论保留，未改写。
+
 ## 本次改动
 
 代码运行态从旧 `G1–G7` 对齐到项目总 SPEC v2.1：
@@ -39,7 +41,7 @@ Gate 与 Stage 分离：
 - API 响应使用 `gates` 单独表示 A/B/C。
 - 前端 `#pipelineViz` 将 Stage 与 Gate 同时可视化，但 Gate 不再伪装成 Stage。
 - 历史研究文档 `docs/PIPELINE_OUTLINE_v1.md`、`docs/PIPELINE_LIT_MAP.md` 中的 G1–G7 保留为历史材料，没有机械替换。
-- `archive/` 中旧 SPEC 保留，不参与当前运行规范。
+- 旧 SPEC 已归档到 `docs/history/spec-archive/`，不参与当前运行规范。
 
 ## 推送前建议
 

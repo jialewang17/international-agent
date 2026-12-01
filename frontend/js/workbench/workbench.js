@@ -27,6 +27,9 @@
       error: null,
       blocking: null,
       candidates: [],   // P0-2: real model plan candidates (draft proposals)
+      gateBInFlight: false,  // P0-2: exactly one auto Gate B check per Gate A confirm
+      gateBResult: null,     // last validated gate-b/check response (per task/plan/pack)
+      gateBError: null,      // human-readable failure text for the Plan panel
     },
     ui: { stage: "DEFINE", preview: "instagram", ctxOpen: false, modal: false, lastEvent: "" },
   };
@@ -54,6 +57,27 @@
     return "todo";
   }
 
+  /* Single source of truth for "Gate B is passed right now". Server state
+     only: a SUFFICIENT verdict, a system-decided Gate B record, and a checked
+     revision equal to the current Plan revision must all agree. Never infers a
+     pass from the local gateBResult cache. Used by both the left gate rail and
+     the Plan-page panel so they can never disagree. */
+  function isCurrentTrustedGateBPass(wf) {
+    if (!wf || !wf.gates) return false;
+    const gate = wf.gates.B;
+    return Boolean(
+      wf.evidence_status === "SUFFICIENT" &&
+      gate &&
+      gate.decided_by === "system" &&
+      ["passed", "approved"].includes(
+        String(gate.decision || "").toLowerCase()
+      ) &&
+      Number.isInteger(wf.plan_revision) &&
+      Number.isInteger(wf.evidence_checked_revision) &&
+      wf.evidence_checked_revision === wf.plan_revision
+    );
+  }
+
   function gateView() {
     const snap = currentSnapshot();
     const out = {
@@ -74,8 +98,16 @@
     }
     if (gates.A) out.A = pass(gates.A.decision) ? { state: "pass", text: "已确认" } : { state: "fail", text: "已拒绝" };
     const ev = snap.workflow.evidence_status || "NOT_EVALUATED";
-    if (gates.B && pass(gates.B.decision)) out.B = { state: "pass", text: "SUFFICIENT" };
-    else out.B = { state: ev === "NOT_EVALUATED" ? "idle" : "fail", text: ev };
+    /* Same trusted-pass rule as the Plan panel: a SUFFICIENT verdict whose
+       version binding no longer matches the current Plan must never paint the
+       rail green. */
+    if (isCurrentTrustedGateBPass(snap.workflow)) {
+      out.B = { state: "pass", text: "SUFFICIENT" };
+    } else if (ev === "SUFFICIENT") {
+      out.B = { state: "fail", text: "状态不一致" };
+    } else {
+      out.B = { state: ev === "NOT_EVALUATED" ? "idle" : "fail", text: ev };
+    }
     if (gates.C) out.C = pass(gates.C.decision) ? { state: "pass", text: "已批准" } : { state: "fail", text: "已拒绝" };
     return out;
   }
@@ -221,6 +253,10 @@
     }
     const btn = $("#btnStartExplore");
     U.setLoading(btn, true);
+    const gap = $("#groundLiveGap");
+    const gapText = $("#groundLiveGapText");
+    if (gap) gap.hidden = false;
+    if (gapText) gapText.textContent = "正在创建任务并检索资料…";
     try {
       if (APP.mode === "demo") {
         await global.WB.demo.start(topic, materials);
@@ -228,19 +264,25 @@
       } else {
         const res = await global.WB.storyApi.createTask(topic, materials);
         if (!res.ok) {
-          errBox.textContent = "创建任务失败：" + res.error.message;
+          errBox.textContent = "创建任务失败：" + U.describeError(res.error);
           errBox.hidden = false;
           return;
         }
         APP.live.taskId = res.data.task.task_id;
         APP.live.snapshot = res.data;
         APP.live.candidates = [];  // fresh task: no stale candidates
+        APP.live.gateBResult = null;  // fresh task: no stale Gate B state
+        APP.live.gateBError = null;
         localStorage.setItem("wb.live.taskId", APP.live.taskId);
         APP.ui.stage = "GROUND";
         U.toast("任务已创建，进入 Ground");
       }
       renderShell();
       setView("GROUND");
+    } catch (err) {
+      errBox.textContent = "创建任务失败：" + (err && err.message ? err.message : "网络错误");
+      errBox.hidden = false;
+      if (gapText) gapText.textContent = "任务创建失败，未进入 Ground。请检查错误提示后重试。";
     } finally {
       U.setLoading(btn, false);
     }
@@ -315,6 +357,13 @@
         const statusClass = { ok: "is-ok", warn: "is-warn", pending: "is-idle", failed: "is-bad" }[src.status] || "is-idle";
         const statusText = { ok: "已获得资料", warn: "需要补充资料", pending: "资料来源待确认", failed: "检索失败" }[src.status] || "待确认";
         const demoTag = src.source_type === "demo" ? '<span class="wb-tag is-warn">DEMO</span>' : "";
+        const rawRef = String(src.url || src.uri || "");
+        const href = U.safeHttpUrl(rawRef);
+        const refHtml = rawRef
+          ? (href
+            ? '<a href="' + U.esc(href) + '" target="_blank" rel="noopener noreferrer">' + U.esc(rawRef) + "</a>"
+            : '<span class="src-plain">' + U.esc(rawRef) + "</span>")
+          : "";
         return '<article class="wb-source">' +
           "<h3>" + U.esc(src.title) + "</h3>" +
           '<div class="wb-src-meta">' + demoTag +
@@ -322,7 +371,7 @@
           '<span class="wb-tag ' + statusClass + '">' + statusText + "</span></div>" +
           "<p>" + U.esc(src.summary || "") + "</p>" +
           (src.knowledge_point ? '<div class="wb-src-meta"><span>知识点：' + U.esc(src.knowledge_point) + "</span></div>" : "") +
-          (src.url || src.uri ? '<a href="' + U.esc(src.url || src.uri) + '" target="_blank" rel="noopener">' + U.esc(src.url || src.uri) + "</a>" : "") +
+          refHtml +
           "</article>";
       }).join("");
     }
@@ -359,7 +408,7 @@
       }
       if (!APP.live.taskId) { U.toast("还没有任务", "bad"); return; }
       const res = await global.WB.storyApi.getTask(APP.live.taskId);
-      if (!res.ok) { U.toast(res.error.message, "bad"); return; }
+      if (!res.ok) { U.toast(U.describeError(res.error), "bad"); return; }
       APP.live.snapshot = res.data;
       renderShell();
       renderGround();
@@ -371,6 +420,7 @@
 
   /* ---------------- PLAN ---------------- */
   function renderPlan() {
+    renderGateB();  // pure panel rendering; never triggers the check itself
     const snap = currentSnapshot();
     const list = $("#planDirections");
     const preview = $("#planPreview");
@@ -488,7 +538,7 @@
     hint.textContent = !plan
       ? (isDemo ? "先选择一个故事方向。" : "先生成并选择一个方向（真实模型输出），才能确认。")
       : snap.plan_update_pending ? "方案待重规划，不能确认。"
-        : confirmed ? "本版本已确认；再次修改需要重新确认。" : "确认后锁定本次 Define 决策与 Plan 版本。";
+        : confirmed ? "本版本已确认；再次修改需要重新确认。" : "确认后锁定本次 Define 决策与 Plan 版本，并自动运行一次证据检查（Gate B）。";
     fillConfirmDefaults(snap);
   }
 
@@ -514,7 +564,7 @@
     try {
       const res = await global.WB.storyApi.generatePlanCandidates(APP.live.taskId);
       if (!res.ok) {
-        U.toast("生成失败：" + res.error.message, "bad");
+        U.toast("生成失败：" + U.describeError(res.error), "bad");
         return;
       }
       APP.live.candidates = (res.data && res.data.candidates) || [];
@@ -535,9 +585,12 @@
       return;
     }
     const res = await global.WB.storyApi.submitPlan(APP.live.taskId, cand.plan);
-    if (!res.ok) { U.toast("方案保存失败：" + res.error.message, "bad"); return; }
+    if (!res.ok) { U.toast("方案保存失败：" + U.describeError(res.error), "bad"); return; }
     APP.live.snapshot = res.data;
     APP.live.candidates = [];
+    // New Plan revision: any previous Gate B verdict belongs to the old one.
+    APP.live.gateBResult = null;
+    APP.live.gateBError = null;
     renderShell();
     renderPlan();
     const rev = APP.live.snapshot && APP.live.snapshot.workflow
@@ -570,6 +623,8 @@
     $("#btnCloseConfirm").addEventListener("click", function () { toggleConfirm(false); });
     $("#btnCancelConfirm").addEventListener("click", function () { toggleConfirm(false); });
     $("#btnSubmitConfirm").addEventListener("click", submitConfirm);
+    $("#btnGateBRefresh").addEventListener("click", refreshGateBStatus);
+    $("#btnGateBEnterCreate").addEventListener("click", gateBEnterCreate);
     $$(".wb-modal").forEach(function (m) {
       m.addEventListener("click", function (e) { if (e.target === m) toggleConfirm(false); });
     });
@@ -591,9 +646,12 @@
       } else {
         if (!APP.live.taskId) { U.toast("还没有任务", "bad"); return; }
         const res = await global.WB.storyApi.sendFeedback(APP.live.taskId, text);
-        if (!res.ok) { U.toast("反馈提交失败：" + res.error.message, "bad"); return; }
+        if (!res.ok) { U.toast("反馈提交失败：" + U.describeError(res.error), "bad"); return; }
         APP.live.snapshot = res.data.task || APP.live.snapshot;
         box.value = "";
+        // The old Plan is invalidated; a previous Gate B verdict is stale.
+        APP.live.gateBResult = null;
+        APP.live.gateBError = null;
         renderShell();
         renderPlan();
         const rev = res.data.plan_revision || {};
@@ -669,6 +727,7 @@
     if (!conf.genre) { errBox.textContent = "请主动选择内容形式（不会自动识别）。"; errBox.hidden = false; return; }
     if (!conf.language) { errBox.textContent = "请选择目标语言。"; errBox.hidden = false; return; }
     const btn = $("#btnSubmitConfirm");
+    let autoGateBTaskId = null;
     U.setLoading(btn, true);
     try {
       if (APP.mode === "demo") {
@@ -692,10 +751,378 @@
           return;
         }
         APP.live.snapshot = res.data;
+        APP.live.gateBResult = null;
+        APP.live.gateBError = null;
         toggleConfirm(false);
         renderShell();
         renderPlan();
-        U.toast("后端已确认 Gate A");
+        autoGateBTaskId = APP.live.taskId;
+        U.toast("Gate A 已确认，正在自动审查证据");
+      }
+    } finally {
+      U.setLoading(btn, false);
+    }
+    // P0-2: the Gate B evidence check starts automatically exactly once per
+    // successful LIVE Gate A confirmation — no manual button, no retry here.
+    if (
+      autoGateBTaskId &&
+      APP.mode === "live" &&
+      APP.live.taskId === autoGateBTaskId
+    ) {
+      await runGateBAfterConfirm(autoGateBTaskId);
+    }
+  }
+
+  /* ---------------- Gate B (auto check after Gate A confirm) ---------------- */
+
+  /* Map a failed gate-b/check attempt to a fixed, honest user-facing text.
+     Never fabricates a pass; network timeouts stay explicitly uncertain. */
+  function gateBErrorText(error) {
+    if (!error) return "证据检查未完成。";
+    /* gateCode = backend business code (MODEL_OUTPUT_INVALID, ...);
+       error.code keeps meaning the HTTP status (409/503/...). */
+    const code = String(error.gateCode == null ? "" : error.gateCode);
+    const status = error.status;
+    if (code === "NETWORK" || status === 0) {
+      return String(error.message || "").indexOf("超时") >= 0
+        ? "检查结果暂不确定，请先刷新状态，不要重复提交。"
+        : "网络连接失败，请稍后点击「刷新检查状态」。";
+    }
+    if (code === "GATE_B_LIVE_DISABLED") return "当前环境尚未启用真实模型评估。";
+    if (code === "MODEL_OUTPUT_INVALID") return "证据检查未能得出有效结论，本次未通过门禁。";
+    if (code === "MODEL_UNAVAILABLE" || code === "MODEL_CALL_FAILED") {
+      return "可信评估模型当前不可用，本次未产生任何结论。";
+    }
+    if (code === "EVALUATION_IN_PROGRESS") return "该任务的证据检查正在进行中，请稍后刷新状态查看。";
+    if (code === "ALREADY_EVALUATED") return "当前方案已完成证据检查，请点击「刷新检查状态」查看结论。";
+    if (code === "GATE_A_REQUIRED" || code === "STAGE_INVALID" || code === "PLAN_MISSING") {
+      return "请先确认传播任务与故事方案。";
+    }
+    if (code === "STALE_PLAN" || code === "PLAN_UPDATE_PENDING" || code === "STALE_EVIDENCE_PACK") {
+      return "方案已发生变化，旧结论不会写入；请基于最新方案重新完成确认。";
+    }
+    if (code === "PLAN_CONTEXT_INVALID") return "方案与证据包引用不一致，请重新生成方案。";
+    if (status === 503) return "评估服务暂不可用（503），本次未产生任何结论。";
+    if (status === 409) return "工作流状态冲突（409）：" + (error.message || "");
+    return error.message || "证据检查未完成。";
+  }
+
+  /* Strict binding: a Gate B result may only be displayed when it provably
+     belongs to the CURRENT server snapshot — same task, same Plan revision,
+     same EvidencePack, and the server itself has recorded the verdict for
+     exactly this revision. Any missing/mismatched field fails closed. */
+  function gateBResultMatchesSnapshot(result, snap) {
+    if (!result || !snap || !snap.task ||
+        !snap.workflow || !snap.ground) {
+      return false;
+    }
+
+    const wf = snap.workflow;
+    const packId = snap.ground.evidence_pack_id;
+
+    return Boolean(
+      packId &&
+      result.task_id === snap.task.task_id &&
+      Number(result.plan_revision) === Number(wf.plan_revision) &&
+      Number(wf.evidence_checked_revision) ===
+        Number(wf.plan_revision) &&
+      result.evidence_pack_id === packId &&
+      result.evidence_status === wf.evidence_status &&
+      wf.evidence_status !== "NOT_EVALUATED"
+    );
+  }
+
+  /* Render the validated check response (only ever a server response). */
+  function gateBDetailHtml(r) {
+    const sup = {
+      DIRECT_SUPPORT: "直接支持",
+      INDIRECT_INFERENCE: "推断支持（基于当前证据的推断，不等于事实已被证明）",
+      UNSUPPORTED: "无证据支持",
+      CONTRADICTED: "存在相反证据",
+    };
+    const line = function (label, v) {
+      if (!v) return "";
+      const t = sup[v.support_type] || v.support_type || "—";
+      const ev = (v.evidence_ids || []).join("、");
+      return "<li><strong>" + U.esc(label) + "</strong>：" + U.esc(t) +
+        (v.critical_gap ? "（关键缺口）" : "") +
+        (ev ? " · 证据：" + U.esc(ev) : "") + "</li>";
+    };
+    const items = [line("中心信息", r.central_message)];
+    (r.sections || []).forEach(function (s) {
+      items.push(line("段落 " + (s.index != null ? s.index : "?") + " · " + (s.title || ""), s));
+    });
+    const gapItems = (r.gaps || []).map(function (g) {
+      return "<li>" + U.esc(g.id || "") + "：" + U.esc(g.blocks_create ? "阻断本次内容生成" : "不阻断") +
+        (g.reason ? " — " + U.esc(g.reason) : "") + "</li>";
+    });
+    return "<p>以下为本次可信评估对方案各部分的支持判断：</p><ul>" + items.join("") + "</ul>" +
+      (gapItems.length ? "<p>缺口判断：</p><ul>" + gapItems.join("") + "</ul>" : "");
+  }
+
+  /* Pure rendering of the Plan-page Gate B panel. Never triggers the check. */
+  function renderGateB() {
+    const panel = $("#gateBPanel");
+    if (!panel) return;
+    const badge = $("#gateBStatusBadge");
+    const progress = $("#gateBProgress");
+    const instruction = $("#gateBInstruction");
+    const details = $("#gateBDetails");
+    const errBox = $("#gateBError");
+    const refreshBtn = $("#btnGateBRefresh");
+    const enterBtn = $("#btnGateBEnterCreate");
+
+    if (APP.mode !== "live" || !APP.live.taskId || !APP.live.snapshot) {
+      panel.hidden = true;
+      return;
+    }
+    panel.hidden = false;
+
+    const snap = APP.live.snapshot;
+    const wf = snap.workflow || {};
+    const gates = wf.gates || {};
+    const gateAPassed = Boolean(snap.joint_confirmed) &&
+      gates.A && ["approved", "passed"].indexOf(String(gates.A.decision || "").toLowerCase()) >= 0;
+    const ev = wf.evidence_status || "NOT_EVALUATED";
+    /* Passed means exactly what the left gate rail means: the shared trusted
+       rule over server state (SUFFICIENT + system Gate B + current revision). */
+    const gateBPassed = isCurrentTrustedGateBPass(wf);
+    /* SUFFICIENT without a matching passed gate record is an inconsistency:
+       show it honestly and keep Create disabled. */
+    const gateBInconsistent = !gateBPassed && ev === "SUFFICIENT";
+    const inFlight = APP.live.gateBInFlight;
+
+    panel.setAttribute("aria-busy", inFlight ? "true" : "false");
+
+    let badgeText = "未评估";
+    let badgeCls = "is-idle";
+    if (inFlight) { badgeText = "检查中"; badgeCls = "is-warn"; }
+    else if (gateBPassed) { badgeText = "SUFFICIENT"; badgeCls = "is-ok"; }
+    else if (ev !== "NOT_EVALUATED") { badgeText = ev; badgeCls = "is-bad"; }
+    badge.className = "wb-tag " + badgeCls;
+    badge.textContent = badgeText;
+
+    if (inFlight) progress.textContent = "正在审查当前方案的证据，请稍候……";
+    else if (!gateAPassed) progress.textContent = "请先确认传播任务与故事方案。";
+    else if (gateBInconsistent) progress.textContent = "服务器证据状态与门禁记录不一致，请刷新状态。";
+    else if (gateBPassed) progress.textContent = "当前方案的证据支持检查已通过，可进入 Create。";
+    else if (ev === "PARTIAL") progress.textContent = "部分内容缺少证据支持，请修改方案。";
+    else if (ev === "MISSING_CRITICAL") progress.textContent = "存在关键证据缺口，需要修改方案或补充资料。";
+    else if (ev === "CONFLICT") progress.textContent = "发现相互矛盾的证据，请核对方案。";
+    else progress.textContent = "等待证据检查。";
+
+    instruction.hidden = false;
+    instruction.textContent = inFlight
+      ? "本次检查在 Gate A 确认后由系统自动运行一次；请勿重复提交。"
+      : (ev === "NOT_EVALUATED" && !APP.live.gateBError
+        ? "确认任务与故事方案后，系统会自动运行一次证据检查。"
+        : "「刷新检查状态」只读取服务器最新状态，不会再次调用模型。");
+
+    errBox.hidden = !APP.live.gateBError;
+    if (APP.live.gateBError) errBox.textContent = APP.live.gateBError;
+
+    // Show details only when they provably belong to the CURRENT server
+    // snapshot (task id, plan revision, pack id, and recorded verdict all match).
+    const r = APP.live.gateBResult;
+    const detailFresh = gateBResultMatchesSnapshot(r, snap);
+    details.hidden = !detailFresh;
+    details.innerHTML = detailFresh ? gateBDetailHtml(r) : "";
+
+    refreshBtn.disabled = inFlight || !APP.live.taskId;
+    enterBtn.disabled = !(gateAPassed && gateBPassed && !inFlight && wf.stage === "PLAN");
+  }
+
+  function gateBPreconditionsMet(expectedTaskId) {
+    if (APP.mode !== "live") return false;
+    if (!expectedTaskId || APP.live.taskId !== expectedTaskId) return false;
+    if (APP.live.gateBInFlight) return false;
+    const snap = APP.live.snapshot;
+    if (!snap || !snap.workflow || !snap.plan) return false;
+    if (snap.workflow.stage !== "PLAN") return false;
+    if (snap.joint_confirmed !== true) return false;
+    if (snap.plan_update_pending === true) return false;
+    const gates = snap.workflow.gates || {};
+    if (!gates.A || ["approved", "passed"].indexOf(String(gates.A.decision || "").toLowerCase()) < 0) return false;
+    if (snap.workflow.evidence_status !== "NOT_EVALUATED") return false;
+    return true;
+  }
+
+  /* P0-2: Gate B automatic check after a successful LIVE Gate A confirmation.
+     Exactly one POST per call; on any outcome the server state is read back
+     via GET (a timed-out POST may still have completed server-side), and the
+     panel always reflects the server truth — never a local pass verdict. */
+  async function runGateBAfterConfirm(expectedTaskId) {
+    if (!gateBPreconditionsMet(expectedTaskId)) return;
+    const snapAtStart = APP.live.snapshot;
+    const expectedRevision = snapAtStart.workflow.plan_revision;
+    const expectedPackId = snapAtStart.ground && snapAtStart.ground.evidence_pack_id
+      ? snapAtStart.ground.evidence_pack_id : null;
+
+    APP.live.gateBInFlight = true;
+    APP.live.gateBError = null;
+    APP.live.gateBResult = null;
+    renderGateB();
+
+    try {
+      // Exactly one POST — no automatic retry on any failure path.
+      let post;
+
+      try {
+        post = await global.WB.storyApi.gateBCheck(expectedTaskId);
+      } catch (err) {
+        post = {
+          ok: false,
+          error: {
+            code: "NETWORK",
+            status: 0,
+            message: "证据检查请求中断，结果尚不确定。"
+          }
+        };
+      }
+
+      // Always read the server truth back, even after a failed POST: a
+      // timed-out request may still have completed server-side.
+      let back;
+
+      try {
+        back = await global.WB.storyApi.getTask(expectedTaskId);
+      } catch (err) {
+        back = { ok: false };
+      }
+
+      if (
+        APP.mode !== "live" ||
+        APP.live.taskId !== expectedTaskId
+      ) {
+        return;
+      }
+
+      if (!back || !back.ok || !back.data) {
+        APP.live.gateBResult = null;
+        APP.live.gateBError =
+          "检查请求已结束，但尚未成功读取服务器状态。" +
+          "请点击「刷新检查状态」，不要重复提交。";
+        return;
+      }
+
+      const latest = back.data;
+
+      if (
+        !latest.task ||
+        latest.task.task_id !== expectedTaskId ||
+        !latest.workflow
+      ) {
+        APP.live.gateBResult = null;
+        APP.live.gateBError =
+          "服务器返回的任务信息不一致，请刷新状态。";
+        return;
+      }
+
+      APP.live.snapshot = latest;
+
+      const sameTarget = Boolean(
+        Number(latest.workflow.plan_revision) ===
+          Number(expectedRevision) &&
+        latest.ground &&
+        latest.ground.evidence_pack_id === expectedPackId
+      );
+
+      const postDetailValid = Boolean(
+        post.ok &&
+        sameTarget &&
+        gateBResultMatchesSnapshot(post.data, latest)
+      );
+
+      APP.live.gateBResult =
+        postDetailValid ? post.data : null;
+
+      if (post.ok) {
+        if (postDetailValid) {
+          APP.live.gateBError = null;
+          U.toast(
+            "Gate B 检查完成：" +
+            latest.workflow.evidence_status
+          );
+        } else {
+          APP.live.gateBError =
+            "评估明细与当前服务器状态不一致，" +
+            "本页面不会展示过期结果。";
+        }
+      } else {
+        const serverEvaluated = Boolean(
+          sameTarget &&
+          latest.workflow.evidence_status &&
+          latest.workflow.evidence_status !== "NOT_EVALUATED" &&
+          Number(latest.workflow.evidence_checked_revision) ===
+            Number(expectedRevision)
+        );
+
+        if (serverEvaluated) {
+          // POST failed (e.g. browser timeout) but the backend finished and
+          // wrote a trusted verdict for this revision; the server state wins.
+          APP.live.gateBError = null;
+          U.toast("证据检查已完成，已读取服务器结论。");
+        } else {
+          APP.live.gateBError = gateBErrorText(post.error);
+        }
+      }
+    } catch (err) {
+      APP.live.gateBError = "暂时无法确认检查结果，请刷新状态。不要重复提交。";
+    } finally {
+      APP.live.gateBInFlight = false;
+      renderShell();
+      renderPlan();
+      renderCreate();
+    }
+  }
+
+  /* Refresh button: GET only. Never POSTs, never calls the model. */
+  async function refreshGateBStatus() {
+    if (APP.mode !== "live" || !APP.live.taskId) return;
+    if (APP.live.gateBInFlight) { U.toast("检查正在进行，请稍候。", "bad"); return; }
+    const btn = $("#btnGateBRefresh");
+    const expectedTaskId = APP.live.taskId;
+    U.setLoading(btn, true);
+    try {
+      const res = await global.WB.storyApi.getTask(expectedTaskId);
+      // A stale async response for another task must never overwrite this one.
+      if (APP.mode !== "live" || APP.live.taskId !== expectedTaskId) return;
+      if (!res.ok) {
+        U.toast("刷新失败：" + (res.error ? U.describeError(res.error) : "未知错误"), "bad");
+        return;
+      }
+      APP.live.snapshot = res.data;
+      // Cached details bound to an older revision/pack must not survive a refresh.
+      if (APP.live.gateBResult && !gateBResultMatchesSnapshot(APP.live.gateBResult, APP.live.snapshot)) {
+        APP.live.gateBResult = null;
+      }
+      renderShell();
+      renderPlan();
+      renderCreate();
+      U.toast("已读取服务器最新状态");
+    } finally {
+      U.setLoading(btn, false);
+    }
+  }
+
+  /* Enter Create through the server gate; the panel button never bypasses it. */
+  async function gateBEnterCreate() {
+    if (APP.mode !== "live" || !APP.live.taskId) return;
+    if (APP.live.gateBInFlight) { U.toast("证据检查正在进行，请稍候。", "bad"); return; }
+    const btn = $("#btnGateBEnterCreate");
+    U.setLoading(btn, true);
+    try {
+      const res = await global.WB.storyApi.enterCreate(APP.live.taskId);
+      if (res.ok) {
+        APP.live.snapshot = res.data;
+        renderShell();
+        renderCreate();
+        setView("CREATE");
+        U.toast("已进入 Create");
+      } else {
+        APP.live.gateBError = "后端拒绝进入 Create（" + res.error.code + "）：" + res.error.message;
+        renderGateB();
+        U.toast("后端拒绝进入 Create", "bad");
       }
     } finally {
       U.setLoading(btn, false);
@@ -742,7 +1169,7 @@
           "。Gate A + 可信 Gate B 都满足时后端才允许进入 Create。";
       }
       genBtn.disabled = true;
-      note.textContent = "Generation Adapter：LIVE 未接入真实 Skill，调用返回 NOT_CONNECTED，不生成内容。";
+      note.textContent = "Generation Adapter：LIVE 正式生成 Skill 尚未接入，按钮不可用；本页不会调用生成接口，也不会写入内容版本。";
       auditBtn.disabled = true;
       auditReason.hidden = false;
       auditReason.textContent = "没有内容版本，无法进入审计。";
@@ -1109,6 +1536,10 @@
 
   function setMode(mode) {
     if (mode === APP.mode) return;
+    if (APP.live.gateBInFlight) {
+      U.toast("证据检查正在进行，请检查完成后再切换模式。", "bad");
+      return;
+    }
     if (mode === "demo") {
       const ok = window.confirm("切换到 DEMO 演示模式？\n\n演示数据与真实任务完全隔离：不会写入后端，也不会修改任何门禁状态。已进行的演示进度会保留。");
       if (!ok) return;

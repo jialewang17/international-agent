@@ -1,13 +1,19 @@
-"""Thin HTTP endpoints for the in-memory Plan-centered session prototype.
+"""HTTP surface for the Plan-centred Story Task flow.
 
-Trusted evidence assessment and actual Plan model inference are NOT HTTP
-endpoints here. Integrate them from the existing Ground and Plan services.
+Endpoints cover the stages that are actually implemented: task creation with
+the deterministic Ground chain, Plan generation/revision, Gate A confirmation,
+``enter-create`` (which delegates Gate A/B enforcement to the workflow state
+machine) and the trusted Gate B check.
 
-P0-1: ``POST /api/story-tasks`` now runs the real deterministic Ground chain
-(api/ground_service.py) after creating the session. Success attaches a real
-EvidencePack (stored in the shared canonical store) and advances to PLAN;
-an empty result keeps the task in GROUND with truthful gaps. It never writes
-``evidence_status``, never touches Gate B, and never fakes completion.
+Create itself is **not** implemented here: the legacy composer does not consume
+the confirmed plan or the Ground pack, so ``POST /api/posts/generate`` refuses a
+real Story Task with 409 instead of binding content to the wrong evidence.
+
+Ground (P0-1) runs ``api/ground_service.py`` after the session is created.
+Success attaches a real EvidencePack stored in the shared canonical store and
+advances to PLAN; an empty result keeps the task in GROUND with truthful gaps.
+It never writes ``evidence_status``, never touches Gate B, and never fakes
+completion.
 """
 from __future__ import annotations
 
@@ -17,9 +23,11 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, ConfigDict
 
+from api import gate_b_service
 from api import ground_service
 from api import plan_service
 from api.evidence_store import EvidencePackStore, EvidenceStoreError
+from api.http_errors import log_exception
 from api.story_session import (
     JointConfirmation, NarrativePlan, UserPlanFeedback, story_session_store,
 )
@@ -46,6 +54,16 @@ class StoryStartRequest(BaseModel):
     user_materials: str = ""
 
 
+class GateBCheckRequest(BaseModel):
+    """Trigger-only body: Gate B status is never client-supplied.
+
+    ``extra="forbid"`` makes ``{"status": "SUFFICIENT"}`` a 422 instead of
+    silently ignoring the field and still spending a model call.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+
 def _call(action):
     try:
         return {"ok": True, "data": action()}
@@ -65,8 +83,12 @@ def _start(body: StoryStartRequest):
     task_id = session.task.task_id
     try:
         outcome = ground_service.run_ground(body.topic, body.user_materials)
-    except Exception:  # noqa: BLE001 - task creation must not 500 on ground faults
-        logger.exception("ground integration crashed for task %s", task_id)
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001 - task creation must not 500 on ground faults
+        # Operation + type + call chain only: a Ground fault may carry connection
+        # details or credentials in its message.
+        log_exception(logger, f"ground integration for task {task_id}", exc)
         story_session_store.record_ground_failure(
             task_id,
             ["Ground 检索服务发生未预期异常，原因已记录日志；不伪造证据包。"],
@@ -193,8 +215,8 @@ def _feedback(task_id: str, instruction: str):
                             "message": str(exc)}
             except plan_service.PlanServiceError as exc:
                 logger.warning(
-                    "plan revision failed for task %s (%s): %s",
-                    task_id, exc.code, exc,
+                    "plan revision failed for task %s (%s, %s)",
+                    task_id, exc.code, type(exc).__name__,
                 )
                 revision = {"status": "FAILED", "code": exc.code, "message": str(exc)}
         else:
@@ -228,3 +250,29 @@ def enter_create(task_id: str):
 def _enter_create(task_id: str):
     story_session_store.enter_create(task_id)
     return story_session_store.snapshot(task_id)
+
+
+@router.post("/{task_id}/gate-b/check")
+def gate_b_check(task_id: str, body: Optional[GateBCheckRequest] = None):
+    """Trigger the trusted Gate B evaluation of the CURRENT Plan (P0-2).
+
+    Trigger only: the client cannot supply a status, a decision, a model name,
+    or a reason. The service refuses (409) on an invalid/stale context and
+    (503) when the evaluator is unavailable; in both cases nothing is written.
+    """
+    try:
+        data = gate_b_service.run_gate_b_check(
+            task_id, session_store=story_session_store
+        )
+    except KeyError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail={"gate": "B", "code": "TASK_NOT_FOUND",
+                    "reason": "story task not found"},
+        ) from exc
+    except gate_b_service.GateBServiceError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"gate": "B", "code": exc.code, "reason": str(exc)},
+        ) from exc
+    return {"ok": True, "data": data}

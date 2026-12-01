@@ -71,6 +71,22 @@
       return call("POST", "/" + encodeURIComponent(taskId) + "/confirm", payload);
     },
 
+    /* P0-2: POST /{id}/gate-b/check — trigger the trusted Gate B evaluation
+       of the CURRENT Plan. Trigger only: the client cannot supply a status.
+       A real evaluation can take ~1min, so this call uses a long timeout; if
+       it still fails/times out the caller must fall back to GET (the backend
+       may have finished anyway) instead of re-POSTing. */
+    gateBCheck: function (taskId) {
+      return U.getJSON(BASE + "/" + encodeURIComponent(taskId) + "/gate-b/check", {
+        method: "POST",
+        body: {},
+        timeout: 130000,
+      }).then(function (res) {
+        if (!res.ok) return { ok: false, error: U.parseError(res) };
+        return { ok: true, data: res.data && res.data.data !== undefined ? res.data.data : res.data };
+      });
+    },
+
     /* POST /enter-create — server enforces Gate A + trusted Gate B. */
     enterCreate: function (taskId) {
       return call("POST", "/" + encodeURIComponent(taskId) + "/enter-create");

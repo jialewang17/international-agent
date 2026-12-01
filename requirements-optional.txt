@@ -1,0 +1,15 @@
+# ChinaStory Agent — 可选依赖（不在默认运行路径上）
+#
+# 安装：python -m pip install -r requirements-optional.txt
+# 不安装时，API 与离线测试仍可运行：相关模块全部懒导入/降级。
+
+# --- 本地向量库（构建 scripts/build_chroma_kb.py、语义检索增强） ---
+# 未构建索引时 tools/kb_local.py 自动回退到 JSON / 关键词检索。
+chromadb>=0.5.0
+
+# --- Neo4j 图谱读取（api/kg_suzhou_reader.py） ---
+# 仅做离线导入与只读会话构造测试：
+#   * 本机已安装 6.4.1，KG Reader 的 50 项测试在无连接条件下通过；
+#   * 尚未完成真实 AuraDB 连接兼容性验证（缺 NEO4J_* 凭据）；
+#   * 当前 Ground 链路不读取真实图谱，接入属下一阶段。
+neo4j>=5.0
