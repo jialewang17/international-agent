@@ -203,7 +203,7 @@ v2.1 六阶段 `Define → Ground → Plan → Create → Revise & Audit → App
 - 已保留远程：六体裁/format 严格路由、`load_required_skills`、`always_on`、输出契约、C00–C06、`step_audit`、E00–E05、`evaluate_part3_with_audit` 及 61 项测试。
 - 已保留本地：`_pipeline_state` 的 Legacy 语义（Gate A/C `n/a`、B `legacy`）、工具层异常脱敏、选题去 seed 评分、任务绑定（未知 404 / 正式链路 409）、前端状态兼容。
 - 新增修正：`_failure_result` 按真实 `step_audit` 保留已执行证据状态；C06 的 `every_fact_citable` 改为 `NOT_VERIFIED`；`evaluate_part3_with_audit` 在 Part 1 非 PASS 时返回 `RETURN_TO_PART1` 且不调用 judge；E05 仍为 `pending_backend`。
-- 测试：**913 passed**（831 + 远程 61 + 新增 12）。
+- 测试：**913 passed**（831 + 远程 61 + 新增 21：S0-7 合并契约 12 + S0-8 C05 契约 9）。
 - PRD 仅保留 `docs/requirements/ChinaStory_Agent_PRD.md`（SHA `79acac57…`）；根目录重复副本已移除；`README_基线说明.md` 仅保留 `docs/history/` 版本。
 - Obsidian `workspace.json` / `trust-author.json` 已加入 `.gitignore` 并 `git rm --cached`，本地文件与哈希不变。
 - 正式 Story Task Generation/Evaluation、Neo4j 进 Ground、持久化仍未接入。
@@ -219,7 +219,7 @@ v2.1 六阶段 `Define → Ground → Plan → Create → Revise & Audit → App
 5. 真实 KG 未进入 Ground；`api/kg_suzhou_reader.py` 只有离线测试。
 6. Evaluation Part 2 未实现；Part 3 无 judge。
 7. 前端 Create 生成按钮未接线。
-8. 112 项变更尚未提交（本轮结束时；含仓库整理的历史文档移动），历史基线仍为 `976a979`。
+8. 本地合并提交 `02c57c9` 已创建（父：`f6bb0bc` + `e7188d1`），工作区干净；**未推送**，远程 main 未变。
 9. 未预期异常的服务端日志只含操作名、异常类型与调用链，不含异常消息；定位具体配置/网络原因需本地复现（这是为避免上游 SDK 文本泄漏而做的取舍）。
 10. `task_id` 只做存在性与生成归属校验，**不是用户归属鉴权**：任何调用者仍可按 id 读取其他任务的会话。
 11. 旧版生成器的 Gate 状态为 `n/a` / `legacy`；历史「Create 200」只表示进入 CREATE 阶段，不代表正式内容已生成。
