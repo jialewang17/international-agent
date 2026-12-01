@@ -14,6 +14,7 @@
 | [`FRONTEND_REQUIREMENTS_FROM_MEETING_0822.md`](FRONTEND_REQUIREMENTS_FROM_MEETING_0822.md) | 2026-08-22 会议的前端需求记录 | 2026-08 | 已被当前前端实现覆盖 |
 | [`spec-archive/SPEC-国际传播智能体_v1_旧版.md`](spec-archive/SPEC-国际传播智能体_v1_旧版.md) | v1 版统一规范 | 2026-08 | 已废弃，当前规范见根目录 `SPEC-国际传播智能体_v2.1_现阶段统一规范.md` |
 | [`early-ui-screenshots/`](early-ui-screenshots/) | 早期工作台/工具界面截图（7 张） | 2026-09 | 仅供历史对照，不代表当前界面 |
+| [`README_基线说明.md`](README_基线说明.md) | 2026-11-02 团队基线记录（来源、文件数、测试数、技能状态） | 2026-11-02 | 历史记录；已被当前 README 与 `IMPLEMENTATION_STATUS` 取代，原文未改 |
 
 ## 使用边界
 
@@ -24,3 +25,4 @@
 ## 归档记录
 
 - 2026-11-30：S0-5 仓库治理将根目录 5 份历史文档、`archive/` 旧 SPEC 与 `docs/效果图/` 迁入本目录，并补充归档标识；原始正文未改写。
+- 2026-12-01：S0-6 将远程 `README_基线说明.md`（2026-11-02）按原字节归档到本目录；PRD 不归档，见 `docs/requirements/`。

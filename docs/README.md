@@ -7,6 +7,7 @@
 
 | 文档 | 内容 | 维护状态 |
 |---|---|---|
+| [`requirements/ChinaStory_Agent_PRD.md`](requirements/ChinaStory_Agent_PRD.md) | 团队产品需求文档 V1.0 初稿（外部成员维护，原文不改） | 只读 |
 | [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md) | 逐模块实现状态、测试证据、技术债务与下一阶段接入点 | 每轮更新 |
 | [`VERSIONING.md`](VERSIONING.md) | 包 / API / 规范 / 阶段号 / 计划发布标签的口径 | 稳定 |
 | [`CHINASTORY_AGENT_ARCHITECTURE_v2.1_CN.md`](CHINASTORY_AGENT_ARCHITECTURE_v2.1_CN.md) | v2.1 架构：六阶段、Gate A/B/C、三层 Evaluation | 稳定 |
@@ -23,7 +24,7 @@
 |---|---|---|
 | [`CHINASTORY_DATASET_DEMO_STRATEGY_v1.md`](CHINASTORY_DATASET_DEMO_STRATEGY_v1.md) | 四层案例（苏绣 / 泉州 / 茶文化 / Conflict）策略 | 研究材料，不进入运行路径 |
 | [`corpus/`](corpus/) | 长文语料抓取、清洗脚本、OCR 文本与样例 | **含第三方 OCR / 抓取材料，公开范围待确认**，见下 |
-| `../obsidian-vault/` | 4640 篇文化知识笔记 + 6 个 Obsidian 配置 + 2 个 `.gitkeep` | 知识资料库，被检索/引用，不参与服务启动 |
+| [`../obsidian-vault/`](../obsidian-vault/) | 4640 篇文化知识笔记 + 6 个 Obsidian 配置 + 2 个 `.gitkeep` | 人工维护的文化知识资料库；**未与 Ground 自动同步，也不是当前检索源** |
 | [`chinastory_v6.1/`](chinastory_v6.1/) | v6.1 迁移期清单、步骤契约样例与测试计划 | **仍被代码/测试引用**，不可整体删除；目录内部分样例不是可执行测试 |
 
 ### `docs/corpus/` 授权提示
@@ -38,6 +39,7 @@
 - `DEMO_周四.md`、`FRONTEND_REQUIREMENTS_FROM_MEETING_0822.md`
 - `spec-archive/SPEC-国际传播智能体_v1_旧版.md`
 - `early-ui-screenshots/`（7 张早期界面截图）
+- `README_基线说明.md`（2026-11-02 的团队基线记录，原文保留）
 
 历史材料**不被代码、测试与启动脚本引用**；其中的验收结论只对应当时版本。
 

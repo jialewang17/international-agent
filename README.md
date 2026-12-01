@@ -8,6 +8,8 @@ ChinaStory Agent 是一个以证据为基础的国际传播智能体，面向中
 
 系统围绕「证据组织 → 跨文化表达 → 人机审核」设计，输出**人工审核草稿**，不自动发布内容。主线是主动国际传播内容生产（选题、策划、成稿）；评论理解与回复是辅助能力。
 
+产品需求见 [docs/requirements/ChinaStory_Agent_PRD.md](docs/requirements/ChinaStory_Agent_PRD.md)（团队 V1.0 初稿，原文不改）。
+
 ## 2. 应用场景与差异化
 
 - **场景**：面向海外受众的中国故事内容生产——社交帖文、新闻通稿、特稿、深度报道、短视频脚本、误解澄清。
@@ -120,8 +122,8 @@ skills/       ChinaStory 主 Skill 与体裁分册
 config/       tools / skills / model 配置
 model/        模型工厂（profile → provider/model/key）
 knowledge/    本地证据 JSON、写作知识与 Chroma 索引目录
-obsidian-vault/ 文化知识库：4640 篇笔记（检索资料，不参与服务启动）
-docs/         架构、前端、版本口径、实现状态、运行截图与历史归档
+obsidian-vault/ 文化知识资料库：4640 篇笔记（人工查阅与知识整理；未与 Ground 自动同步）
+docs/         架构、前端、版本口径、实现状态、运行截图、产品需求与历史归档
   history/    历史文档/旧规范/早期截图（无运行依赖）
   submission/ 运行成果截图（LIVE / OFFLINE / DEMO / PROTOTYPE）
   corpus/     长文抓取与 OCR 语料（公开范围待确认）
@@ -134,7 +136,7 @@ tests/        离线回归测试（FakeDriver / 模型替身，无外部调用�
 
 知识资料边界：
 
-- `obsidian-vault/` 是文化知识与内部链接的主体，**不是重复垃圾文件**，不得批量删除；新增/修改应保持目录层级与来源信息。
+- `obsidian-vault/` 是文化知识与内部链接的主体，**不是重复垃圾文件**，不得批量删除；新增/修改应保持目录层级与来源信息。它目前是**人工维护的资料库**，没有与 Ground 建立自动同步或实时检索；Ground 仍只使用已接入的本地知识库（`knowledge/diplomacy/evidence.json` 等）与用户资料。
 - `docs/corpus/` 含第三方 OCR（《南方周末写作课》）与抓取长文，`docs/corpus/nfzm_ocr/README.md` 明确要求“勿对外发布、勿整书入库公开仓库”。该目录的公开范围**待负责人确认**，本轮未删除、未改写。
 - `docs/chinastory_v6.1/` 仍被代码与测试引用，**不得整体删除**。
 
