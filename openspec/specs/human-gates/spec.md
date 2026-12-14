@@ -8,45 +8,100 @@
 
 ### Requirement: Gate A 任务确认
 
-系统 SHALL 在 Define 阶段设置 Gate A，用于确认“为谁、为什么任务、生产什么内容”，且未确认前不得进入后续阶段。
+系统 SHALL 在 Plan 阶段、至少一个 NarrativePlan 版本已保存后设置 Gate A，且 Gate A 只确认 TaskContext 与当前 Plan 版本的联合方案。Define 阶段 MUST NOT 执行 Gate A，也不得以 Gate A 阻止进入 Ground 或 Plan。
+
+#### Scenario: Define 完成后允许 Ground 与 Plan
+
+- **WHEN** 用户完成 Define 的任务参数确认并生成 Task Context
+- **THEN** 系统 SHALL 允许进入 Ground 和 Plan，Gate A 保持未确认状态
+
+#### Scenario: Plan 之后联合确认
+
+- **WHEN** 用户在当前 Plan 版本已保存后确认 Task Context 与该 Plan
+- **THEN** 系统 SHALL 记录 Gate A 通过，并把确认绑定到该 Plan 版本
 
 #### Scenario: 任务确认后放行
 
-- **WHEN** 用户确认了目标受众、任务目标与内容类型
-- **THEN** 系统 SHALL 记录 Gate A 通过并允许进入 Ground 阶段
+- **WHEN** 用户在 Plan 之后联合确认 TaskContext 与当前 Plan 版本
+- **THEN** 系统 SHALL 记录 Gate A 通过，并允许进入 Gate B 检查
 
 #### Scenario: 未确认不放行
 
-- **WHEN** Task Context 尚未通过 Gate A 确认
-- **THEN** 系统 SHALL 拒绝进入后续阶段
+- **WHEN** Gate A 尚未通过
+- **THEN** 系统 SHALL 拒绝进入 Create 或 Approve，但不得阻止 Ground 与 Plan
+
+#### Scenario: 没有 Plan 不得执行 Gate A
+
+- **WHEN** 当前任务还没有已保存的 NarrativePlan 版本却请求执行 Gate A
+- **THEN** 系统 SHALL 拒绝请求且不改变任务状态
+
+#### Scenario: 计划或任务上下文变更使确认失效
+
+- **WHEN** Gate A 通过后 Plan 产生新版本，或 Task Context 被实质修改
+- **THEN** 系统 SHALL 使原 Gate A 失效，并要求重新联合确认
 
 ### Requirement: Gate B 证据例外阻断
 
-系统 SHALL 仅在出现关键风险时通过 Gate B 阻断，包括关键 Claim 缺证据、关键来源不可追溯、来源严重冲突、改稿新增未经支持的事实或已核验事实发生 Fact Drift。
+系统 SHALL 在 Gate A 通过后自动执行可信证据检查，检查对象必须是当前有效 Plan 版本及其当前 EvidencePack。Gate B 结果 MUST 同时绑定该 Plan 版本与证据包；没有有效可信判定时 MUST NOT 默认通过。
+
+#### Scenario: 联合确认后自动执行
+
+- **WHEN** Gate A 对当前 Plan 版本通过
+- **THEN** 系统 SHALL 自动运行 Gate B，无需用户再次点击或确认
+
+#### Scenario: 结果绑定当前版本与证据
+
+- **WHEN** Gate B 写入结果
+- **THEN** 系统 SHALL 记录被检查的 Plan 版本与 EvidencePack 标识；任一不匹配时不得作为放行依据
 
 #### Scenario: 无风险时自动通过
 
-- **WHEN** 证据充分且无关键冲突或漂移
-- **THEN** 系统 SHALL 自动通过 Gate B，不强制人工确认
+- **WHEN** 当前 Plan 的证据充分且无关键冲突或漂移
+- **THEN** 系统 SHALL 自动判定通过 Gate B，不强制人工确认
 
 #### Scenario: 关键风险阻断
 
 - **WHEN** 出现关键 Claim 缺证据或严重证据冲突
 - **THEN** 系统 SHALL 阻断 Gate B 并转入人工处理
 
+#### Scenario: 无有效判定不得默认通过
+
+- **WHEN** 评估器不可用、结果缺失，或检查期间 Plan/证据发生变化
+- **THEN** 系统 SHALL 保持未通过/待评估状态并阻断 Create，不得把缺失结果当作 SUFFICIENT
+
 ### Requirement: Gate C 最终批准
 
-系统 SHALL 要求任何对外最终版本必须由人批准，且只认可已持久化的人工批准记录，客户端不得自证批准。
+系统 SHALL 仅在接受服务端人工审核 `ACCEPT` 记录时允许最终批准，且该记录必须精确绑定 `task_id`、`content_version_id`、`evaluation_id`。客户端提交的 approved 标记、状态或自证记录 MUST NOT 作为批准依据。
 
 #### Scenario: 缺少人工批准记录
 
-- **WHEN** 请求批准一个没有持久化人工 ACCEPT 记录的版本
+- **WHEN** 请求批准一个没有服务端人工 ACCEPT 记录的版本
 - **THEN** 系统 SHALL 拒绝批准请求
 
 #### Scenario: 存在有效批准记录
 
-- **WHEN** 存在与当前内容版本匹配的人工 ACCEPT 记录
+- **WHEN** 存在与 task、content version、evaluation 精确匹配的人工 ACCEPT 记录
 - **THEN** 系统 SHALL 允许进入批准状态
+
+#### Scenario: 缺少人工审核记录
+
+- **WHEN** 请求批准的内容版本没有对应的服务端人工 ACCEPT 记录
+- **THEN** 系统 SHALL 拒绝批准
+
+#### Scenario: 三元绑定精确匹配
+
+- **WHEN** 存在同时匹配 task、content version 与 evaluation 的人工 ACCEPT 记录
+- **THEN** 系统 SHALL 允许该版本的批准状态
+
+#### Scenario: 任一绑定不匹配
+
+- **WHEN** 审核记录的任务、内容版本或评价与目标不一致
+- **THEN** 系统 SHALL 拒绝批准
+
+#### Scenario: 进程内记录不等于数据库持久化
+
+- **WHEN** 当前人工审核记录仅保存在进程内 Store 且服务重启
+- **THEN** 系统 SHALL 如实说明记录会丢失、需重新审核；MUST NOT 声称已经具备数据库持久化能力
 
 ### Requirement: 风险分级策略
 
@@ -61,3 +116,12 @@
 
 - **WHEN** 变更涉及关键事实冲突、无依据的重要 Claim 或破坏 Fact Lock
 - **THEN** 系统 SHALL 阻断并进入人工处理
+
+### Requirement: Gate B 的 SUFFICIENT 边界
+
+Gate B 的 `SUFFICIENT` SHALL 仅表示当前 Plan 的中心信息与各部分获得证据陈述支持；MUST NOT 表示原始事实已经核验，也不等同于 Gate C 批准或允许公开发布。
+
+#### Scenario: SUFFICIENT 不等于事实核验
+
+- **WHEN** Gate B 返回 `SUFFICIENT`
+- **THEN** 系统 SHALL 继续把原始事实核验留给 Part 1/人工复核，不得对外表述为“事实已核验”

@@ -8,26 +8,41 @@
 
 ### Requirement: 六阶段主流程
 
-系统 SHALL 将每个 Story Task 的生命周期组织为六个有序阶段：Define、Ground、Plan、Create、Revise & Audit、Approve，且阶段只能按此顺序推进。
+系统 SHALL 将每个 Story Task 的生命周期组织为六个有序阶段：Define、Ground、Plan、Create、Revise & Audit、Approve。Define 完成后允许进入 Ground 与 Plan；Gate A 只在 Plan 之后执行；任何阶段都不得跳过未完成的 Ground 或 Plan。
 
 #### Scenario: 阶段顺序推进
 
-- **WHEN** 一个 Story Task 处于 Define 阶段且其 Task Context 已确认
-- **THEN** 系统 SHALL 允许该任务进入 Ground 阶段，且不允许跳跃到 Plan 或之后的阶段
+- **WHEN** 一个 Story Task 完成 Define 且 Task Context 已保存
+- **THEN** 系统 SHALL 允许进入 Ground，随后允许进入 Plan；Gate A 仍为未确认
+
+#### Scenario: Define 后进入 Ground 与 Plan
+
+- **WHEN** 用户完成 Define 的任务参数确认并生成 Task Context
+- **THEN** 系统 SHALL 允许进入 Ground，并在 Ground 完成后允许进入 Plan，Gate A 仍保持未确认
+
+#### Scenario: Gate A 在 Plan 之后
+
+- **WHEN** 当前任务已保存至少一个 NarrativePlan 版本
+- **THEN** 系统 SHALL 允许执行 Gate A 联合确认，而不是在 Define 阶段执行
 
 #### Scenario: 拒绝乱序推进
 
-- **WHEN** 调用方请求将一个尚未完成 Ground 的任务直接进入 Create 阶段
+- **WHEN** 调用方请求将一个尚未完成 Ground 或尚未保存 Plan 的任务直接进入 Create
 - **THEN** 系统 SHALL 拒绝该请求并返回明确的阶段错误，而不改变任务状态
 
 ### Requirement: 任务上下文定义
 
-在 Define 阶段，系统 SHALL 只要求确认真正影响本次任务的变量（Topic、Goal、Genre、Platform、Audience 及用户本次材料），并输出 Task Context。
+在 Define 阶段，系统 SHALL 只要求确认真正影响本次任务的变量（Topic、Goal、Genre、Platform、Audience 及用户本次材料），并输出 Task Context。Define 的参数确认 MUST NOT 被视为 Gate A 通过。
 
 #### Scenario: 生成任务上下文
 
-- **WHEN** 用户提供主题、目标、体裁、平台与受众并完成确认
-- **THEN** 系统 SHALL 生成绑定本次任务的 Task Context 并进入 Gate A 任务确认
+- **WHEN** 用户提供主题、目标、体裁、平台与受众并完成参数确认
+- **THEN** 系统 SHALL 生成绑定本次任务的 Task Context，并允许进入 Ground 与 Plan
+
+#### Scenario: Define 确认不等于 Gate A
+
+- **WHEN** Task Context 已在 Define 阶段保存
+- **THEN** 系统 SHALL 仍将 Gate A 标记为未确认，直到 Plan 之后的联合确认完成
 
 #### Scenario: 不重复询问稳定信息
 
@@ -45,12 +60,17 @@
 
 ### Requirement: 计划版本一致性收敛
 
-系统 SHALL 将 Gate A 的确认版本与当前 Plan 版本绑定；当二者不一致时，所有依赖已确认计划的阶段操作 MUST 失败。
+系统 SHALL 将 Gate A 的确认版本与当前 Plan 版本绑定；Plan 产生新版本或 Task Context 被实质修改时，Gate A 与依赖它的 Gate B 结果 MUST 同时失效，所有依赖已确认计划的阶段操作 MUST 失败，直到重新联合确认。
 
 #### Scenario: 确认版本过期
 
-- **WHEN** 用户在确认 Plan 后再次修订 Plan，使确认版本落后于当前 Plan 版本
+- **WHEN** 用户在 Gate A 确认后再次修订 Plan，使确认版本落后于当前 Plan 版本
 - **THEN** 系统 SHALL 拒绝后续阶段操作，并要求用户重新确认当前 Plan
+
+#### Scenario: 旧 Gate B 结果不得沿用
+
+- **WHEN** Plan 或 EvidencePack 在 Gate B 评估后发生变化
+- **THEN** 系统 SHALL 使该 Gate B 结果失效，不得用旧结果放行 Create 或 Approve
 
 ### Requirement: Create 未接线时显式失败
 

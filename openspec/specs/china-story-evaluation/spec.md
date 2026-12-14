@@ -8,12 +8,22 @@
 
 ### Requirement: 分层评价流程
 
-系统 SHALL 按 Part 1 → Part 2 → Part 3 → Evaluation Report → Revision → Re-evaluation → Human Review 的顺序组织评价。
+系统的完整目标 SHALL 按 Part 1 → Part 2 → Part 3 → Evaluation Report → Revision → Re-evaluation → Human Review 组织。P0 交付范围 SHALL 只要求 Part 1 与 Part 3 基础评价；Part 2 属于 P1，未接入时 MUST 明确标记为 NOT_CONNECTED，不得声称完整三段评价已经运行。
 
 #### Scenario: 顺序执行评价
 
 - **WHEN** 内容进入评价流程
-- **THEN** 系统 SHALL 依次执行各 Part 并汇成评价报告
+- **THEN** 系统 SHALL 按可用范围执行 Part 1 与 Part 3（Part 2 可用时按 Part 1 → Part 2 → Part 3）并汇成报告
+
+#### Scenario: P0 评价范围
+
+- **WHEN** 系统按 P0 运行评价
+- **THEN** 系统 SHALL 执行 Part 1 与 Part 3 基础评价，并把未接入的 Part 2 标记为 NOT_CONNECTED
+
+#### Scenario: 完整目标顺序
+
+- **WHEN** Part 2 已配置并可用
+- **THEN** 系统 SHALL 按 Part 1 → Part 2 → Part 3 的顺序执行，并汇成评价报告
 
 #### Scenario: 不以总分替代分层结论
 
@@ -36,12 +46,17 @@
 
 ### Requirement: Part 2 外部评估器
 
-系统 SHALL 在 Part 2 比较中文母稿与目标语转创内容，重点检查语义损失、错译、漏译、错误新增与可疑 span，但不负责判断跨文化作品是否“写得好”。
+Part 2 外部评估器属于 P1 能力。启用时，系统 SHALL 比较中文母稿与目标语转创内容，重点检查语义损失、错译、漏译、错误新增与可疑 span，但不负责判断跨文化作品是否“写得好”。P0 不要求 Part 2 在线。
 
 #### Scenario: 错译检测
 
 - **WHEN** 目标语内容与母稿存在语义偏差
 - **THEN** 系统 SHALL 标记可疑 span 与错译问题
+
+#### Scenario: P0 未接入 Part 2
+
+- **WHEN** P0 环境未配置 Part 2
+- **THEN** 系统 SHALL 返回 NOT_CONNECTED 或等价显式状态，不得伪造 Part 2 结论
 
 ### Requirement: Part 3 内容质量评价
 

@@ -4,6 +4,8 @@ ChinaStory Agent 是一个以证据为基础的国际传播智能体，面向中
 
 > 当前状态：**阶段性工程原型**。六阶段工作流、Gate A/B、独立生成、Claim/ContentVersion、Coverage、Evaluation Part 1、Gate C 校验等模块已实现并通过离线测试；Create（正式 Story Task 生成）、真实知识图谱、Evaluation Part 2/3、Revision Loop 尚未接入生产调用链。**不得表述为「SPEC v2.1 已端到端完整运行」**。
 
+> **规范入口**：行为规范以 [OpenSpec capability specs](openspec/specs/) 为维护入口；旧版 `SPEC-国际传播智能体_v2.1_现阶段统一规范.md` 已归档，原文见 `docs/history/spec-archive/`，根路径保留为兼容入口。新旧映射见 [docs/SPEC_MIGRATION_MAP.md](docs/SPEC_MIGRATION_MAP.md)；当前实现状态以 [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) 为准。
+
 ## 1. 项目定位
 
 系统围绕「证据组织 → 跨文化表达 → 人机审核」设计，输出**人工审核草稿**，不自动发布内容。主线是主动国际传播内容生产（选题、策划、成稿）；评论理解与回复是辅助能力。
@@ -36,7 +38,7 @@ Define → Ground → Plan → Create → Revise & Audit → Approve
 
 - **Gate A**：任务上下文与当前 Plan 版本联合确认；方案一改，确认即失效。
 - **Gate B**：只回答「当前 Plan 想表达的内容是否被所引证据陈述支持」，默认离线；`GATE_B_ENABLE_LIVE=1` 才调用真实模型。`SUFFICIENT` 不等于原始事实已核验（`fact_verification_status = NOT_VERIFIED`）。
-- **Gate C**：从已持久化的人工审核记录校验 `(task, content_version, evaluation)` 精确绑定；客户端不能凭 `approved=true` 获批。
+- **Gate C**：从服务端人工审核记录校验 `(task, content_version, evaluation)` 精确绑定（当前为进程内 Store，不是数据库持久化）；客户端不能凭 `approved=true` 获批。
 
 Evaluation 三层：
 
@@ -130,7 +132,8 @@ config/       tools / skills / model 配置
 model/        模型工厂（profile → provider/model/key）
 knowledge/    本地证据 JSON、写作知识与 Chroma 索引目录
 obsidian-vault/ 文化知识资料库：4640 篇笔记（人工查阅与知识整理；未与 Ground 自动同步）
-docs/         架构、前端、版本口径、实现状态、运行截图、产品需求与历史归档
+openspec/      OpenSpec 行为规范（13 个 capability；远程 main，待本地同步）
+docs/         架构、前端、版本口径、实现状态、规范迁移映射、运行截图与历史归档
   history/    历史文档/旧规范/早期截图（无运行依赖）
   submission/ 运行成果截图（LIVE / OFFLINE / DEMO / PROTOTYPE）
   corpus/     长文抓取与 OCR 语料（公开范围待确认）

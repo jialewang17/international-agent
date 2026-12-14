@@ -1,6 +1,6 @@
 # 文档索引
 
-> 先读根目录 `SPEC-国际传播智能体_v2.1_现阶段统一规范.md` 与根目录 `README.md`。
+> 先读根目录 `README.md` 与 [OpenSpec 行为规范](../openspec/specs/)；旧版 v2.1 总 SPEC 已归档，原文见 `history/spec-archive/`。
 > 本目录区分**当前有效文档**、**研究/数据材料**与**历史归档**；历史材料不作为当前实现依据。
 
 ## 当前有效（按优先级）
@@ -11,6 +11,7 @@
 | [`requirements/ChinaStory_Agent_PRD.md`](requirements/ChinaStory_Agent_PRD.md) | 团队产品需求文档 V1.0 初稿（外部成员维护，原文不改） | 只读 |
 | [`IMPLEMENTATION_STATUS.md`](IMPLEMENTATION_STATUS.md) | 逐模块实现状态、测试证据、技术债务与下一阶段接入点 | 每轮更新 |
 | [`VERSIONING.md`](VERSIONING.md) | 包 / API / 规范 / 阶段号 / 计划发布标签的口径 | 稳定 |
+| [`SPEC_MIGRATION_MAP.md`](SPEC_MIGRATION_MAP.md) | 旧 SPEC v2.1 → OpenSpec 13 capability 映射、缺口与迁移记录 | 已完成 |
 | [`CHINASTORY_AGENT_ARCHITECTURE_v2.1_CN.md`](CHINASTORY_AGENT_ARCHITECTURE_v2.1_CN.md) | v2.1 架构：六阶段、Gate A/B/C、三层 Evaluation | 稳定 |
 | [`FRONTEND.md`](FRONTEND.md) | 工作台结构、接口、本地调试与页面入口 | 稳定 |
 | [`FRONTEND_REMOTE.md`](FRONTEND_REMOTE.md) | 远程演示（ngrok）与访问注意 | 稳定 |
@@ -46,7 +47,9 @@
 
 ## 相关但不在本目录
 
-- 根目录 `SPEC-国际传播智能体_v2.1_现阶段统一规范.md`：现行统一规范。
+- [OpenSpec capability specs](../openspec/specs/)：行为规范维护入口（13 个 capability）。
+- 根目录 `SPEC-国际传播智能体_v2.1_现阶段统一规范.md`：**兼容入口**（仅说明已归档）；原文逐字节保存在 [`history/spec-archive/SPEC-国际传播智能体_v2.1_现阶段统一规范.md`](history/spec-archive/SPEC-国际传播智能体_v2.1_现阶段统一规范.md)。
+- `docs/SPEC_MIGRATION_MAP.md`：旧 §0–§25 与新 capability 的逐项映射、7 类缺口与迁移顺序。
 - `eval/CHINASTORY_EVALUATION_PIPELINE_SPEC_v1.2_CN.md`：Evaluation 流水线规范。
 - `eval/CHINASTORY_CONTENT_QUALITY_RUBRIC_v2.1.md`、`eval/CHINASTORY_EVALUATION_SKILL_SPEC_v1.1.md`：Rubric 与评价 Skill 规范。
 - `skills/china-story-generation/`、`skills/china-story-evaluation/`：两套主 Skill 与体裁分册。

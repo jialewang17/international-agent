@@ -3,7 +3,7 @@
 > 更新时间：2026-12-01
 > 代码库：仓库根目录 `international-agent-main/`（下文路径均相对仓库根）
 > 分支 / HEAD：`integration/s0-5`；本地合并提交 `02c57c9`（父：`f6bb0bc` + `e7188d1`），最终文档收尾提交紧随其后
-> Git 状态：**本地合并已完成，工作区干净，尚未推送**（历史基线 `976a979` 保留；本文件不声称存在远程 Release / Tag）
+> Git 状态：本地 `0e90784` 已通过 S0-10 推送；团队后续将 main 更新到 `ab9a335`（新增 OpenSpec）；本轮规范迁移在独立工作树，**尚未提交/推送**（历史基线 `976a979` 保留；本文件不声称存在 Release / Tag）
 > 测试基线：**913 passed**（隔离全量，0 failed / 0 skipped / 0 warnings；其中 KG Reader 50 项）
 
 本文件只描述**当前工作区真实状态**：哪些能力已接入 HTTP 调用链、哪些只是独立模块、哪些只有离线替身测试、哪些完全未接入。任何「看起来完整」的描述都不应替代这里的边界说明。
@@ -27,7 +27,7 @@ v2.1 六阶段 `Define → Ground → Plan → Create → Revise & Audit → App
 
 - **Gate A**：`story_session.confirm()` 写入；校验收敛在 `workflow._require_ready`（确认版本 == 当前 Plan 版本）。
 - **Gate B**：`api/gate_b_service.py`；默认离线，`GATE_B_ENABLE_LIVE=1` 才调用模型；写入前在 Store 锁内复核 revision + pack id。
-- **Gate C**：`api/gate_c.py` + `api/human_review.py`；只认已持久化的人工 ACCEPT，客户端不能自证批准。
+- **Gate C**：`api/gate_c.py` + `api/human_review.py`；只认服务端共享 Store 中的人工 ACCEPT（当前为进程内实现，不是数据库持久化），客户端不能自证批准。
 
 ---
 
@@ -196,9 +196,9 @@ v2.1 六阶段 `Define → Ground → Plan → Create → Revise & Audit → App
 
 ---
 
-## 8.2 S0-7 团队合并结果（本地已合并，未推送）
+## 8.2 S0-7 团队合并结果（已推送）
 
-- 远程 `origin/main @ e7188d1` 已合入 `integration/s0-5`，**本地 merge commit `02c57c9` 已创建**（父：`f6bb0bc` + `e7188d1`），未推送。
+- 远程 `origin/main @ e7188d1` 已合入 `integration/s0-5`，merge commit `02c57c9` 已通过 S0-10 推送为 `0e90784`（父：`f6bb0bc` + `e7188d1`）。
 - 冲突仅 2 个文件：`api/schemas.py`（换行差异 + 双方字段不重叠）、`tools/story_post_gen.py`（远程新结构 + 本地 Legacy 语义，已人工融合）。
 - 已保留远程：六体裁/format 严格路由、`load_required_skills`、`always_on`、输出契约、C00–C06、`step_audit`、E00–E05、`evaluate_part3_with_audit` 及 61 项测试。
 - 已保留本地：`_pipeline_state` 的 Legacy 语义（Gate A/C `n/a`、B `legacy`）、工具层异常脱敏、选题去 seed 评分、任务绑定（未知 404 / 正式链路 409）、前端状态兼容。
@@ -219,7 +219,7 @@ v2.1 六阶段 `Define → Ground → Plan → Create → Revise & Audit → App
 5. 真实 KG 未进入 Ground；`api/kg_suzhou_reader.py` 只有离线测试。
 6. Evaluation Part 2 未实现；Part 3 无 judge。
 7. 前端 Create 生成按钮未接线。
-8. 本地合并提交 `02c57c9` 已创建（父：`f6bb0bc` + `e7188d1`），工作区干净；**未推送**，远程 main 未变。
+8. 合并提交 `02c57c9` 已通过 S0-10 推送为 `0e90784`；团队随后将远程 main 更新到 `ab9a335`（仅新增 OpenSpec 文件）。
 9. 未预期异常的服务端日志只含操作名、异常类型与调用链，不含异常消息；定位具体配置/网络原因需本地复现（这是为避免上游 SDK 文本泄漏而做的取舍）。
 10. `task_id` 只做存在性与生成归属校验，**不是用户归属鉴权**：任何调用者仍可按 id 读取其他任务的会话。
 11. 旧版生成器的 Gate 状态为 `n/a` / `legacy`；历史「Create 200」只表示进入 CREATE 阶段，不代表正式内容已生成。

@@ -12,7 +12,8 @@
 | [`RUNTIME_VALIDATION_v2.1.md`](RUNTIME_VALIDATION_v2.1.md) | v2.1 本机运行验证与依赖限制说明 | 2026-10 | 历史记录；文中“未完成真实模型”为当时事实 |
 | [`DEMO_周四.md`](DEMO_周四.md) | 早期 CLI 演示话术与步骤 | 2026-09 | 历史演示资料；本地路径已不适用 |
 | [`FRONTEND_REQUIREMENTS_FROM_MEETING_0822.md`](FRONTEND_REQUIREMENTS_FROM_MEETING_0822.md) | 2026-08-22 会议的前端需求记录 | 2026-08 | 已被当前前端实现覆盖 |
-| [`spec-archive/SPEC-国际传播智能体_v1_旧版.md`](spec-archive/SPEC-国际传播智能体_v1_旧版.md) | v1 版统一规范 | 2026-08 | 已废弃，当前规范见根目录 `SPEC-国际传播智能体_v2.1_现阶段统一规范.md` |
+| [`spec-archive/SPEC-国际传播智能体_v1_旧版.md`](spec-archive/SPEC-国际传播智能体_v1_旧版.md) | v1 版统一规范 | 2026-08 | 已废弃；行为规范见 [OpenSpec capability specs](../../openspec/specs/) |
+| [`spec-archive/SPEC-国际传播智能体_v2.1_现阶段统一规范.md`](spec-archive/SPEC-国际传播智能体_v2.1_现阶段统一规范.md) | v2.1 总规范（拆分来源，原文逐字节保留） | 2026-10 至 2026-12 | 已归档；现行行为规范为 OpenSpec v1（13 capability） |
 | [`early-ui-screenshots/`](early-ui-screenshots/) | 早期工作台/工具界面截图（7 张） | 2026-09 | 仅供历史对照，不代表当前界面 |
 | [`README_基线说明.md`](README_基线说明.md) | 2026-11-02 团队基线记录（来源、文件数、测试数、技能状态） | 2026-11-02 | 历史记录；已被当前 README 与 `IMPLEMENTATION_STATUS` 取代，原文未改 |
 

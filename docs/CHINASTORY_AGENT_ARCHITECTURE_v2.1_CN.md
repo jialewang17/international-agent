@@ -298,7 +298,7 @@ Conflict Case:“文章改了以后，原来正确的事实有没有被改坏？
 真实任务流程 / 痛点 / 人工审核节点
   ↓
 Agent 设计调整
-  ├─ Define / Gate A：用户实际需要确认什么？
+  ├─ Plan 后 Gate A：TaskContext 与当前 NarrativePlan 的联合确认
   ├─ Ground / Gate B：什么事实风险最值得阻断？
   ├─ Plan：真实用户怎样考虑受众、平台和文化距离？
   ├─ Revise & Audit：用户最常改什么、最怕改坏什么？
