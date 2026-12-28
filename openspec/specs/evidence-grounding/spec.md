@@ -8,7 +8,7 @@
 
 ### Requirement: 证据包生成
 
-系统 SHALL 在 Ground 阶段基于可用来源生成规范的 EvidencePack，并将其绑定到当前 Story Task 会话，供后续 Plan 与 Gate B 引用。
+系统 SHALL 在 Ground 阶段基于可用来源生成规范的 EvidencePack，并将其绑定到当前 Story Task 会话，供后续 Plan 与 Gate A 引用。
 
 #### Scenario: 生成本地确定性证据包
 
@@ -36,7 +36,7 @@
 
 ### Requirement: 引用范围约束
 
-系统 SHALL 拒绝 Plan 与 Gate B 引用当前 EvidencePack 之外的 evidence_id，并将未知引用记录为证据缺口。
+系统 SHALL 拒绝 Plan 与 Gate A 引用当前 EvidencePack 之外的 evidence_id，并将未知引用记录为证据缺口。
 
 #### Scenario: 剔除未知证据引用
 
@@ -50,4 +50,4 @@
 #### Scenario: 关键 Claim 缺证据
 
 - **WHEN** 关键 Claim 没有可追溯的证据支持
-- **THEN** 系统 SHALL 判定为证据不足并向 Gate B 提供 MISSING_CRITICAL 信号
+- **THEN** 系统 SHALL 判定为证据不足并向 Gate A 提供 MISSING_CRITICAL 信号

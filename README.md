@@ -1,8 +1,11 @@
 # ChinaStory Agent
 
+> 正式 Story Task 门禁协议 v2 使用 Gate A 审查证据、Gate B 联合确认、Gate C 人工批准。历史验收记录、截图和 Legacy 独立工具保留旧编号。见 [接口迁移说明](docs/GATE_SCHEMA_V2.md)。
+
+
 ChinaStory Agent 是一个以证据为基础的国际传播智能体，面向中国文化与中国故事的跨文化内容生产。项目基于 AnyClaw Agent 框架改造而来，保留其 Agent、工具注册、模型接入与 CLI 能力，并围绕「讲好中国故事」重构了工作流、证据链与审核门控。
 
-> 当前状态：**阶段性工程原型**。六阶段工作流、Gate A/B、独立生成、Claim/ContentVersion、Coverage、Evaluation Part 1、Gate C 校验等模块已实现并通过离线测试；Create（正式 Story Task 生成）、真实知识图谱、Evaluation Part 2/3、Revision Loop 尚未接入生产调用链。**不得表述为「SPEC v2.1 已端到端完整运行」**。
+> 当前状态：**阶段性工程原型**。六阶段工作流、Gate A/B、正式生成、Claim/ContentVersion、Coverage、Evaluation Part 1/Part 3、Fact Lock、正式修订等模块已实现并通过离线测试，工作台 LIVE 已接驳正式生成与评价；真实知识图谱未接入。**不得表述为「SPEC v2.1 已端到端完整运行」**。
 
 > **规范入口**：行为规范以 [OpenSpec capability specs](openspec/specs/) 为维护入口；旧版 `SPEC-国际传播智能体_v2.1_现阶段统一规范.md` 已归档，原文见 `docs/history/spec-archive/`，根路径保留为兼容入口。新旧映射见 [docs/SPEC_MIGRATION_MAP.md](docs/SPEC_MIGRATION_MAP.md)；当前实现状态以 [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md) 为准。
 
@@ -16,8 +19,8 @@ ChinaStory Agent 是一个以证据为基础的国际传播智能体，面向中
 
 - **场景**：面向海外受众的中国故事内容生产——社交帖文、新闻通稿、特稿、深度报道、短视频脚本、误解澄清。
 - **差异化**：
-  - 证据优先（**仅限已实现的 Plan / Gate B 约束**）：这两个环节只能引用当前 EvidencePack 内的 `evidence_id`，未知引用会被剔除并记为缺口。独立生成（Legacy）不消费该 EvidencePack，不适用此约束；任何环节都不等于原始事实已核验。
-  - 门控显式：Gate A（任务 + 方案联合确认）、Gate B（方案级证据充分性）、Gate C（人工最终批准）都是可检查的状态，不是前端按钮。
+  - 证据优先（**仅限已实现的 Plan / Gate A 约束**）：这两个环节只能引用当前 EvidencePack 内的 `evidence_id`，未知引用会被剔除并记为缺口。独立生成（Legacy）不消费该 EvidencePack，不适用此约束；任何环节都不等于原始事实已核验。
+  - 门控显式：Gate A（方案级证据充分性）、Gate B（任务 + 方案联合确认）、Gate C（人工最终批准）都是可检查的状态，不是前端按钮。
   - 可追溯：ContentVersion → Claim → EvidencePack 三层快照，Coverage 可回查每个 Claim 在正文中的位置。
   - 失败显式：模型不可用、证据不足、门禁未过都返回明确的错误码，不用「看起来成功」的空内容兜底。
 
@@ -29,15 +32,15 @@ Define → Ground → Plan → Create → Revise & Audit → Approve
 
 | 阶段 | 当前实现 |
 |---|---|
-| Define | `POST /api/story-tasks` 创建任务，`DraftTaskContext` 保存主题/受众/体裁/平台 |
+| Define | `POST /api/story-tasks` 保存主题与可选材料，受众等设置在生成方向前提交 |
 | Ground | 本地知识库确定性检索 + canonical EvidencePack（`api/ground_service.py`、`api/evidence_adapter.py`）；知识图谱未接入 |
-| Plan | 模型生成 2–3 个方向，保存后获得真实版本号（`api/plan_service.py`） |
-| Create | **未接入**：Story Task 生成返回 `409 GENERATION_NOT_WIRED`；独立生成走 `/api/posts/generate`，产物是 Legacy 独立草稿 |
-| Revise & Audit | Revision Loop 模块已实现但未接线；Coverage 只读检查已接入；Evaluation Part 1 已接入 |
+| Plan | 按证据生成 1–3 个方向，经 Gate A 审查后只展示合格项。选择后分配版本并等待 Gate B（`api/plan_service.py`） |
+| Create | 工作台 LIVE 已调用正式路由 `POST /api/story-tasks/{id}/create`（trigger-only，由后端读取已确认的任务/Plan/Gate/EvidencePack）；独立草稿走 `/api/posts/generate` |
+| Revise & Audit | 正式评价 `POST /api/evaluations/run`（Part 1/Part 3）与正式修订 `POST /api/revisions/run` 已接入工作台；Fact Lock 快照只读展示；Coverage 只读检查已接入 |
 | Approve | Gate C 校验已接入（`POST /api/posts/approve`），但缺少创建人工审核记录的 HTTP 入口 |
 
-- **Gate A**：任务上下文与当前 Plan 版本联合确认；方案一改，确认即失效。
-- **Gate B**：只回答「当前 Plan 想表达的内容是否被所引证据陈述支持」，默认离线；`GATE_B_ENABLE_LIVE=1` 才调用真实模型。`SUFFICIENT` 不等于原始事实已核验（`fact_verification_status = NOT_VERIFIED`）。
+- **Gate A**：只回答「当前 Plan 想表达的内容是否被所引证据陈述支持」，默认离线；`GATE_B_ENABLE_LIVE=1` 才调用真实模型。`SUFFICIENT` 不等于原始事实已核验（`fact_verification_status = NOT_VERIFIED`）。
+- **Gate B**：用户联合确认任务与已获证据支持的当前方案。确认时复用审查结果。方案变化需重新审查和确认。
 - **Gate C**：从服务端人工审核记录校验 `(task, content_version, evaluation)` 精确绑定（当前为进程内 Store，不是数据库持久化）；客户端不能凭 `approved=true` 获批。
 
 Evaluation 三层：
@@ -51,7 +54,7 @@ Evaluation 三层：
 - **六体裁与格式契约**：`tools/genre_router.py` 严格校验 genre/format；不支持的格式返回 `UNSUPPORTED_GENERATION`，不再静默回落 post。
 - **严格 Skill 加载**：`utils/skill_registry.py` 对缺失、空、禁用、超预算、截断一律失败；`always_on` 规则强制注入。
 - **步骤审计**：生成侧 C00–C06、评价侧 E00–E05（`utils/step_audit.py`）；`step_audit` 是伴生字段，`COMPLETE` 只代表子流程完成，**不等于事实核验或正式批准**。
-- 这些能力目前服务独立生成与离线审计；**正式 Story Task Generation / Evaluation 仍未接入**。
+- 这些能力目前服务独立生成与离线审计；正式生成及评价的当前绑定和版本产物须以正式路由验证为准。
 
 ## 4. 当前系统架构
 
@@ -83,7 +86,7 @@ api/main.py                      FastAPI 入口：路由、CORS、静态文件
 ### 已接入生产调用链（HTTP 可调用）
 
 - Story Task 创建 / 读取、Plan 生成 / 保存 / 反馈修订 / 联合确认 / enter-create
-- Gate B 检查（默认离线，真实调用需显式开关）
+- Gate A 检查（默认离线，真实调用需显式开关）
 - 独立生成 `POST /api/posts/generate`（不消费 Plan/EvidencePack；带 `task_id` 时校验归属）
 - Claim 提取与 ContentVersion 创建；`POST /api/evaluations/run`（Part 1）
 - `POST /api/coverage/inspect`（只读词面映射）
@@ -92,13 +95,10 @@ api/main.py                      FastAPI 入口：路由、CORS、静态文件
 
 ### 已完成独立模块（未接线）
 
-- `api/revision_loop.py`：Evaluation → Revision → Re-evaluation 循环
 - `api/atomic_gold_contract.py` / `api/gold_submission_contract.py`：原子事实标注与双人金标提交合同
 - `api/kg_suzhou_reader.py`：Neo4j 只读读取与 EvidenceSpan 来源一致性校验
 
-### 已实现但未配置真实评估器
-
-- `api/evaluation_part3.py`：由 `api/evaluation.py` 调用，但当前 `judge=None`，返回 `INSUFFICIENT_CONTEXT`，不产出维度分。
+注：`api/revision_loop.py`（Evaluation → Revision → Re-evaluation 循环）与正式修订 `POST /api/revisions/run` 已接入工作台；Evaluation Part 3 由正式评价路由在 Part 1 通过后调用（`EVALUATION_ENABLE_LIVE=1` 时使用真实评估器）。
 
 ### 独立生成（Legacy）的边界
 
@@ -172,7 +172,7 @@ python -m pip install -r requirements-optional.txt # 可选：Chroma / Neo4j
 
 - 模型配置在 `config/model.yaml`（profile → provider / model / `api_key_env`），Key 从环境变量读取。
 - 复制 `.env.example` 为 `.env` 后填写；`.env` 已被 `.gitignore` 忽略。
-- `GATE_B_ENABLE_LIVE` 默认 `0`；只有显式设为 `1` 才会发起真实 Gate B 模型调用。
+- `GATE_B_ENABLE_LIVE` 默认 `0`；只有显式设为 `1` 才会发起真实 Gate A 模型调用。
 - `CHINASTORY_CORS_ORIGINS` 只接受明确的 `http(s)://host[:port]`；通配符、路径、裸域名会在启动时报错，不会静默放开跨域。
 - Neo4j 为可选依赖（本机安装 6.4.1，仅离线导入/只读构造测试），**未完成真实连接兼容性验证**，当前 Ground 不读取真实图谱。
 - 不要把真实 Key、数据库凭据或个人连接信息写进代码、README 或 Git。
@@ -204,7 +204,7 @@ python -m uvicorn api.main:app --host 127.0.0.1 --port 8000
 - `GET /docs`：Swagger UI（自动生成，含全部业务端点）
 - `GET /api/meta`：前端使用的阶段、Gate、体裁与预设主题元数据
 
-工作台中 **Create 阶段的生成按钮尚未接线**（`frontend/js/workbench/generation-adapter.js` 的 `endpoint` 为 `null`），LIVE 点击会显示未接入提示，不会伪造结果；DEMO 模式展示的内容标注为示例。
+工作台 LIVE 已接驳正式生成（`frontend/js/workbench/generation-adapter.js`，trigger-only 契约：请求只携带 `task_id` 与 `expected_content_sha256` 等绑定字段，门禁状态、证据包与稿件一律由后端读取）；正式稿件在 LIVE 下只读，编辑接口未接通前不会在前端改写正式版本文本。生成成功后自动触发正式评价并展示 Fact Lock 快照。DEMO 模式展示的内容标注为示例。
 
 ## 10. 离线测试
 
@@ -221,7 +221,9 @@ python scripts/run_offline_tests.py tests/test_plan_error_safety.py
 
 它解决的是「`.env` 回填导致真实模型调用」这一类风险，**不是网络隔离**：如果被测代码自己向固定地址发请求，本脚本不会拦截；真正阻止联网的是测试替身与个别测试自带的 socket 阻断。
 
-当前基线：**913 passed**（2026-12-01，S0-7 验收 + S0-8 C05 修复，隔离全量，0 failed / 0 skipped / 0 warnings）。KG Reader 单文件 50 passed。依赖安装与 `pip install .` 的打包可行性未在虚拟环境外验证。
+S1-4C STEP1-FIX1 隔离副本全量离线回归为 **1419 passed**（包含专项 28 项）。这份记录不覆盖后续修改。
+
+历史基线为 **913 passed**（2026-12-01，S0-7 验收 + S0-8 C05 修复，隔离全量，0 failed / 0 skipped / 0 warnings）。KG Reader 单文件 50 passed。依赖安装与 `pip install .` 的打包可行性未在虚拟环境外验证。
 
 ## 11. 阶段性真实验证成果
 
@@ -232,7 +234,7 @@ python scripts/run_offline_tests.py tests/test_plan_error_safety.py
 | Gate B 离线两场景 | 全部通过，0 真实调用 | `P0-2_GATEB_TWO_SCENARIOS_RESULT.json` |
 | KG-1B AuraDB 只读 | **未执行**：本机缺 `NEO4J_*` 凭据，按规则停止（0 连接） | `KG1B_AURA_READONLY_REPORT.md` |
 | KG-1A 图谱 Reader | 离线 50 项测试通过；来源一致性校验完成；**未进入 Ground** | `KG1A_SUZHOU_GRAPH_READER_REPORT.md`、`KG1A_FINAL_PROVENANCE_REPORT.md` |
-| 离线全量回归 | 913 passed，0 外部调用 | 本轮交付报告 |
+| 离线全量回归 | 913 passed，0 外部调用 | S0 历史报告 |
 
 运行截图按 LIVE / OFFLINE / DEMO / PROTOTYPE 分组，见 [docs/submission/README.md](docs/submission/README.md)；历史真实模型与图谱验证见其中的文字索引（无截图）。
 
@@ -252,17 +254,19 @@ python scripts/run_offline_tests.py tests/test_plan_error_safety.py
 
 - 存储为内存实现，重启丢失；无跨 Store 事务；无鉴权与多用户隔离。
 - `task_id` 只用于存在性与生成归属校验，**不是用户归属鉴权**：任何调用者仍可按 id 读取其他任务的会话。
-- Story Task Create 未接线；独立生成不消费已确认 Plan 与 Ground EvidencePack，其产物是 Legacy 独立草稿，Gate A/C 为 `n/a`、Gate B 为 `legacy`，不代表门禁通过。
-- 证据 ID 边界：Plan/Gate B 只能引用当前 EvidencePack 内的 `evidence_id`，未知引用会被剔除并记为缺口；但这不等于原始事实已核验，Claim 仍是句子级（`spans=[]`）。
+- 工作台 LIVE 已调用正式生成接口（trigger-only）；独立生成不消费已确认 Plan 与 Ground EvidencePack，其产物是 Legacy 独立草稿，Gate A/C 为 `n/a`、Gate B 为 `legacy`，不代表门禁通过。
+- 证据 ID 边界：Plan/Gate A 只能引用当前 EvidencePack 内的 `evidence_id`，未知引用会被剔除并记为缺口；但这不等于原始事实已核验，Claim 仍是句子级（`spans=[]`）。
 - Claim 目前是句子级、`spans=[]`；Coverage 只做词面映射，不做语义支持判断。
 - Gate C 的校验已实现，但生产端没有创建人工审核记录的 HTTP 入口。
-- 真实知识图谱未进入 Ground；Evaluation Part 2/3 与 Revision Loop 未接线。
+- 真实知识图谱未进入 Ground；Evaluation Part 2 未接线（恒为 `NOT_CONNECTED`）。
+- Gate C 的校验已实现，但生产端没有创建人工审核记录的 HTTP 入口，前端批准按钮保持禁用。
+- 内容版本与证据包只读接口服务于当前服务会话内的版本查看；Store 为内存实现，不声称跨重启持久化。
 
 **下一阶段**
 
-1. Create：Generation Skill 消费 Plan + EvidencePack，写 ContentVersion 并保留 Claim 快照。
-2. 持久化与 Store 抽象：统一 task_id、事务边界、审计台账。
-3. Evaluation Part 2/3 + Revision Loop 接线；Gate C 人工审核入口。
+1. 持久化与 Store 抽象：统一 task_id、事务边界、审计台账。
+2. Gate C 人工审核入口与身份验证；用户自由文本修改意见通道。
+3. S1-5C 主动补证（未验收，未集成）；Evaluation Part 2。
 4. KG：真实 AuraDB 只读验收 → Ground 图谱增强。
 5. 权限与部署：鉴权、来源白名单、部署形态与密钥管理。
 

@@ -8,11 +8,13 @@
 
 Gate 与 Stage 分离，不再使用 G1–G7 作为运行态编号：
 
-- **Gate A / Task Confirmation**：Define 后确认任务对象、目标、体裁、平台、受众。
-- **Gate B / Evidence Exception**：Ground 及 Revise & Audit 中，仅在关键证据异常时阻断。
+- **Gate A / Evidence Sufficiency** 在正式 Plan 候选展示前检查证据支持，选择后绑定当前版本。
+- **Gate B / Joint Confirmation** 由用户确认任务与已审查的当前传播方案。
 - **Gate C / Final Approval**：Approve 阶段必须由人最终放行。
 
-### Gate B 阻断条件
+### 规划及修订阶段的事实风险
+
+规划阶段由 Gate A 判断证据支持。成稿与改稿由 Part 1 核验。新增事实若需改变规划应先补证、重审并重新确认。
 - 关键 Claim 缺证据；
 - 关键来源不可追溯；
 - 证据与主题明显不对齐或来源严重冲突；
@@ -32,7 +34,7 @@ Gate 与 Stage 分离，不再使用 G1–G7 作为运行态编号：
 5. **Revise & Audit**：修改后重新检查事实；不得在 evidence 之外新增事实。
 6. **Approve**：只输出“待人工审核/可批准”的草稿，Agent 不得自行宣布已发布或已批准。
 
-不要自行编造论据；以 `evidence_used` 为准。若 Gate B 阻断，如实返回原因，不得硬生成。
+不要自行编造论据；以 `evidence_used` 为准。若 Gate A 阻断，如实返回原因，不得硬生成。
 
 展示建议：`five_w` / `wire_plan` -> `evidence_used` -> `post/article` -> `hashtags` -> `ops_tips` -> `skills_applied` -> 人工审核提醒。
 

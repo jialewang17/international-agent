@@ -1,12 +1,19 @@
 # ChinaStory Agent — 实现状态与开发交接说明
 
-> 更新时间：2026-12-01
+> 正式 Story Task 门禁协议 v2 使用 Gate A 审查证据、Gate B 联合确认、Gate C 人工批准。历史验收记录、截图和 Legacy 独立工具保留旧编号。见 [接口迁移说明](GATE_SCHEMA_V2.md)。
+
+> **S1-5D 前后端接驳（2026-12-28）**：工作台 LIVE 已接驳正式生成 `POST /api/story-tasks/{id}/create`（trigger-only）、正式评价（Part 1/Part 3）、Fact Lock 只读快照与正式修订 `POST /api/revisions/run`；新增内容版本/证据包/评价/事实锁只读接口。全量离线回归见第 3 节。真实模型 LIVE 苏绣案例（2 个任务）：Ground（本地确定性检索 3 来源）→ Plan → Gate A `SUFFICIENT` → Gate B 联合确认 → Create 200（真实 master/target 版本与 claim_ids）→ Part 1 如实 `BLOCKED`（模型未提供可追溯证据引用，Claim 判 `NOT_TRACEABLE`）→ 修订按契约 409 拒绝（`Part 1 blocked evaluation cannot be a revision input`）→ Gate C 保持阻断。模型输出偶发 `invalid_json` / 503 属真实模型抖动，前端以手动重试恢复，未放宽任何事实安全规则。Part 1 未通过时无 Part 3 分数，符合 fail-closed。
+
+
+> S1-4C STEP1-FIX1 隔离副本已记录 1419 项离线回归通过，含 28 项专项。前端验收 64 项、边界检查 27 项均使用模型替身。后续修改须重新验收。
+>
+> 以下为 S0 历史基线（2026-12-01）
 > 代码库：仓库根目录 `international-agent-main/`（下文路径均相对仓库根）
 > 分支 / HEAD：`integration/s0-5`；本地合并提交 `02c57c9`（父：`f6bb0bc` + `e7188d1`），最终文档收尾提交紧随其后
 > Git 状态：本地 `0e90784` 已通过 S0-10 推送；团队后续将 main 更新到 `ab9a335`（新增 OpenSpec）；本轮规范迁移在独立工作树，**尚未提交/推送**（历史基线 `976a979` 保留；本文件不声称存在 Release / Tag）
 > 测试基线：**913 passed**（隔离全量，0 failed / 0 skipped / 0 warnings；其中 KG Reader 50 项）
 
-本文件只描述**当前工作区真实状态**：哪些能力已接入 HTTP 调用链、哪些只是独立模块、哪些只有离线替身测试、哪些完全未接入。任何「看起来完整」的描述都不应替代这里的边界说明。
+本文件保留 S0 的交接信息。关于规划、门禁和生成，优先参考第 1、4 节的 S1-4C 状态。第 8 节及旧合并记录属于历史审查。
 
 ---
 
@@ -18,15 +25,15 @@ v2.1 六阶段 `Define → Ground → Plan → Create → Revise & Audit → App
 |---|---|---|
 | Define | ✅ 已接入 | `POST /api/story-tasks`；`DraftTaskContext` 仅内存 |
 | Ground | ✅ 已接入（本地确定性检索） | 生成 canonical EvidencePack 并绑定到会话；真实 KG 未接入 |
-| Plan | ✅ 已接入（真实模型已验证） | 2–3 个方向、保存后分配真实版本号、反馈触发修订 |
-| Create | ❌ 未接入 | Story Task 走 `/api/posts/generate` 时返回 `409 GENERATION_NOT_WIRED`；独立生成是 Legacy 独立草稿，不执行正式 Gate |
-| Revise & Audit | ◐ 部分 | Coverage 只读检查已接入；Evaluation Part 1 已接入；Revision Loop 未接线 |
+| Plan | STEP1 已正式集成，STEP2 编号迁移待完整验收 | 展示前按方向审查，0–3 个可选结果。旧模型记录只适用于旧流程 |
+| Create | ✅ 工作台已接驳正式生成 | LIVE 调用 `POST /api/story-tasks/{id}/create`（trigger-only），由后端读取已确认任务/Plan/Gate/EvidencePack；展示 master/target 与版本 ID |
+| Revise & Audit | ◐ 大部分接入 | 正式评价（Part 1/Part 3）与正式修订 `POST /api/revisions/run` 已接入；Fact Lock 快照只读展示；Part 2 恒为 `NOT_CONNECTED` |
 | Approve | ◐ 部分 | Gate C 校验已接入；缺少创建人工审核记录的 HTTP 入口 |
 
 三道 Gate：
 
-- **Gate A**：`story_session.confirm()` 写入；校验收敛在 `workflow._require_ready`（确认版本 == 当前 Plan 版本）。
-- **Gate B**：`api/gate_b_service.py`；默认离线，`GATE_B_ENABLE_LIVE=1` 才调用模型；写入前在 Store 锁内复核 revision + pack id。
+- **Gate A**：`api/gate_b_service.py`；默认离线，`GATE_B_ENABLE_LIVE=1` 才调用模型；正式工作台在展示前逐项评估，选定时锁内核对任务、版本与证据内容。独立已存方案检查入口保留原契约。
+- **Gate B**：`story_session.confirm()` 写入；校验收敛在 `workflow._require_ready`（确认版本 == 当前 Plan 版本）。
 - **Gate C**：`api/gate_c.py` + `api/human_review.py`；只认服务端共享 Store 中的人工 ACCEPT（当前为进程内实现，不是数据库持久化），客户端不能自证批准。
 
 ---
@@ -37,12 +44,12 @@ v2.1 六阶段 `Define → Ground → Plan → Create → Revise & Audit → App
 |---|---|---|
 | REST 入口 / CORS / 静态资源 | `api/main.py` | 已接入 |
 | Story Task 路由 | `api/story_router.py` | 已接入 |
-| 会话 / Plan 版本 / Gate A | `api/story_session.py` | 已接入（内存） |
+| 会话 / Plan 版本 / Gate B | `api/story_session.py` | 已接入（内存） |
 | 状态机 / `_require_ready` | `api/workflow.py` | 已接入（内存） |
 | Ground 确定性检索 | `api/ground_service.py` | 已接入 |
 | canonical EvidencePack | `api/evidence_adapter.py`、`api/evidence_store.py` | 已接入（内存） |
 | Plan 生成 / 修订 | `api/plan_service.py` | 已接入（真实模型已验证） |
-| Gate B 评估 | `api/gate_b_service.py` | 已接入（默认离线） |
+| Gate A 评估 | `api/gate_b_service.py` | 已接入（默认离线） |
 | ContentVersion | `api/versioning.py` | 已接入（内存） |
 | Claim 提取 / 存储 | `api/claim_extraction.py`、`api/claim_store.py` | 已接入（句子级，`spans=[]`） |
 | Evaluation Part 1 | `api/evaluation_part1.py`、`api/evaluation.py` | 已接入 |
@@ -54,15 +61,15 @@ v2.1 六阶段 `Define → Ground → Plan → Create → Revise & Audit → App
 | 原子事实标注合同 | `api/atomic_gold_contract.py` | 独立模块（离线） |
 | 双人金标提交合同 | `api/gold_submission_contract.py` | 独立模块（离线） |
 | KG 只读读取 | `api/kg_suzhou_reader.py` | 独立模块（离线 50 项；未连真实库） |
-| Revision Loop | `api/revision_loop.py` | 独立模块（未接线） |
-| 前端工作台 | `frontend/workbench.html`、`frontend/js/workbench/*` | 五阶段可视化；Create 生成未接线 |
+| Revision Loop | `api/revision_loop.py`、`api/formal_revision.py` | 已接入（`POST /api/revisions/run`，同步返回 iterations） |
+| 前端工作台 | `frontend/workbench.html`、`frontend/js/workbench/*` | 六阶段可视化；LIVE 已接驳正式生成/评价/Fact Lock/修订 |
 | 用户端原型（静态） | `frontend/prototype/user-story-demo.html`、`GET /prototype` | 预置苏绣案例，不调用后端 |
 
 ---
 
 ## 3. 当前测试结果与历史真实运行证据
 
-### 离线回归（本轮）
+### S0 离线回归（历史）
 
 - 命令：`python scripts/run_offline_tests.py`
 - 结果：**913 passed**，0 failed / 0 skipped / 0 warnings
@@ -78,7 +85,9 @@ v2.1 六阶段 `Define → Ground → Plan → Create → Revise & Audit → App
 | Qwen 冒烟 | `STOPPED / DIRTY_WORKTREE`，0 次调用 | `P0-1_QWEN_LIVE_SMOKE_REPORT.md` |
 | KG-1B AuraDB 只读 | 未执行：缺 `NEO4J_*`，0 连接 | `KG1B_AURA_READONLY_REPORT.md` |
 
-> 真实模型验证只覆盖 Plan 与 Gate B 单场景。成稿生成、回复、润色、Part 3 评价均**没有**真实模型验收记录。
+> 上表只收录当时的历史样本。后续生成、评价与修订的验收记录应按各自轮次核实。
+>
+> 上表的「2 次 Plan」「1 次 Gate B」属于 **S1-4C 之前的旧流程**（一次生成 2 个方向、Gate B 按单个已存方案复检）。S1-4C 起改为"每个方向展示前先审查"，调用次数随方向数变化，不能与旧数字直接比较。STEP1 浏览器测试替换了候选审查函数。FIX1 浏览器测试只替换规划和裁判的模型响应，保留审查与聚合逻辑，真实调用次数为 **0**，不得把隔离结果记成 LIVE。
 
 ### 历史图谱建设成果（仓库外报告索引）
 
@@ -97,10 +106,10 @@ v2.1 六阶段 `Define → Ground → Plan → Create → Revise & Audit → App
 | 维度 | `POST /api/posts/generate`（独立生成） | Story Task（`/api/story-tasks`） |
 |---|---|---|
 | 输入 | 主题 / 体裁 / 平台 / 用户资料 | 主题 → Ground → Plan → 确认 |
-| 是否消费已确认 Plan | ❌ | 设计上应当消费，**尚未接线** |
+| 是否消费已确认 Plan | ❌ | 正式生成应读取服务端已确认方案，需核对本机绑定 |
 | 是否消费 Ground EvidencePack | 工具内部自建 EvidencePack | 使用会话绑定的 canonical pack |
 | 是否过 Gate A/B | ❌（只校验 task_id 归属） | ✅ |
-| 产物 | Draft + ContentVersion + Claim 快照 | 无生成产物（Create 返回 409） |
+| 产物 | Draft + ContentVersion + Claim 快照 | 本轮网页未请求正式生成，无法据此判定接口产物 |
 | 定位 | 过渡期可用的单发生成 | 正式六阶段链路 |
 
 关键边界：
@@ -109,6 +118,18 @@ v2.1 六阶段 `Define → Ground → Plan → Create → Revise & Audit → App
 - 旧前端不传 `task_id` 时行为保持不变：服务端分配 `uuid4()` 并创建 V1。这是临时方案，见技术债务 T1。
 - 独立生成的 `pipeline_steps` / `gates` 是 **Legacy 语义**：Gate A/C 为 `n/a`，Gate B 为 `legacy`（仅主题-证据对齐预检）；响应里的 `legacy.executed_steps` 列出真实执行的主题解析、检索、对齐、Skill 选择与草稿生成。成功生成**不等于**任何正式门禁通过。
 - 历史验收里的「Create 200」只表示成功进入 CREATE 阶段，**不代表**已生成正式内容。
+
+### Create 的五种状态不可混用
+
+| 状态 | 当前事实 | 判据 |
+|---|---|---|
+| 可进入 CREATE 阶段 | 已实现：可信 Gate A + 已确认 Gate B（`decided_by=system`、revision/pack 绑定）+ 页面所见版本一致 | `POST /enter-create` 返回 200，`stage=CREATE` |
+| 正式生成接口 | `POST /api/story-tasks/{id}/create` 已定义。缺依赖时返回 503 `FORMAL_CREATE_UNAVAILABLE`，依赖齐备后调用 `create_formal_task` | 检查主应用绑定、服务结果及版本和 Claim 写入 |
+| 页面实际发出 `/create` | **不会发出**：工作台进入 CREATE 后不自动调用正式生成 | 浏览器网络记录为 0 个 `/create` 请求 |
+| 内容评价（Part 1 三问 / Part 3 judge） | 候选方向的 NOT_VERIFIED 只表示该阶段没有独立核验成稿事实。已有 Part 1，当前正式调用链待核对 | 对照版本、Claim、证据与评价记录 |
+| 最终批准（Gate C） | 代码校验存在，缺人工审核记录入口；`human_review=PENDING` | `WorkflowState.gates.C` |
+
+「进入 CREATE」与「已生成内容」是两个不同事实，任何报告、验收记录和演示都不得把前者写成后者。
 
 ---
 
@@ -119,7 +140,7 @@ v2.1 六阶段 `Define → Ground → Plan → Create → Revise & Audit → App
 | **LIVE** | 真实外部调用（模型 / 数据库），有调用记录 | Plan 生成/修订（2 次）、Gate B（1 次） |
 | **OFFLINE** | 真实业务代码 + 模型/驱动替身，无外部调用 | 913 项测试、KG Reader 50 项 |
 | **DEMO** | 界面预设 / 演示素材，不产生真实结论 | `/api/meta` 的 `preset_chips`、`docs/` 示例主题、`/prototype` 用户端原型（内嵌苏绣案例） |
-| **NOT_CONNECTED** | 代码存在但不在调用链上，调用时明确报错 | Story Task Create、Revision Loop、KG→Ground、Part 3 judge、前端 `generation-adapter.endpoint=null` |
+| **NOT_CONNECTED** | 代码存在但不在调用链上，调用时明确报错 | Evaluation Part 2（恒为 `NOT_CONNECTED`）、KG→Ground |
 
 隔离原则：
 
@@ -149,10 +170,10 @@ v2.1 六阶段 `Define → Ground → Plan → Create → Revise & Audit → App
 | 变量 | 读取位置 | 用途 / 缺失时行为 |
 |---|---|---|
 | `QWEN_APIKEY` | `config/model.yaml` → `utils/env_loader.py` → `model/factory.py` | main / element_extraction / code_generation；缺失 → `MODEL_UNAVAILABLE` |
-| `ZHIPU_APIKEY` | 同上（`text_generation` profile） | Plan 生成/修订、Gate B、成稿；缺失 → `MODEL_UNAVAILABLE` |
+| `ZHIPU_APIKEY` | 同上（`text_generation` profile） | Plan 生成/修订、Gate A、成稿；缺失 → `MODEL_UNAVAILABLE` |
 | `OPENAI_APIKEY` / `GEMINI_APIKEY` / `DASHSCOPE_APIKEY` / `DEEPSEEK_APIKEY` / `KIMI_APIKEY` | `utils/env_loader.py` | 可选 provider；未配置则对应 profile 不可用 |
 | `TOKEN_PLAN_API_KEY` / `TOKEN_PLAN_BASE_URL` / `TOKEN_PLAN_MODEL` | `api/token_plan_client.py` | Claim 评估客户端；`BASE_URL` 为空时 fail-closed，不发请求 |
-| `GATE_B_ENABLE_LIVE` | `api/gate_b_service.py` | 仅值 `1` 时允许真实 Gate B 模型调用；默认 `0` |
+| `GATE_B_ENABLE_LIVE` | `api/gate_b_service.py` | 仅值 `1` 时允许真实 Gate A 模型调用；默认 `0` |
 | `CHINASTORY_CORS_ORIGINS` | `api/main.py` | 额外 CORS 来源；非法配置在启动时报错 |
 | `NEO4J_URI` / `NEO4J_USER` / `NEO4J_PASSWORD` / `NEO4J_DATABASE` | **当前生产代码不读取** | 下一阶段接线与只读验收预留 |
 
@@ -213,12 +234,12 @@ v2.1 六阶段 `Define → Ground → Plan → Create → Revise & Audit → App
 ## 9. 已知工程限制
 
 1. 无持久化、无鉴权、单进程；多用户并发不安全。
-2. Story Task Create 未接线，正式链路止于 Plan + Gate B。
+2. 本轮浏览器验证截至进入 CREATE。正式生成接口与后续评价需单独验证。（S1-5D 工作台已接驳正式生成/评价/修订；真实模型 LIVE 案例验收状态见本文件顶部验收记录。）
 3. Gate C 校验存在但无法在生产创建审核记录。
 4. Coverage 是词面映射（`CLAIM_MAPPED`），`semantic_support_status` 恒为 `NOT_EVALUATED`。
 5. 真实 KG 未进入 Ground；`api/kg_suzhou_reader.py` 只有离线测试。
-6. Evaluation Part 2 未实现；Part 3 无 judge。
-7. 前端 Create 生成按钮未接线。
+6. Evaluation Part 2 未实现；Part 3 已接入正式评价链路（Part 1 通过后调用，`EVALUATION_ENABLE_LIVE=1` 时使用真实评估器）。
+7. 前端 Create 生成按钮已接驳正式生成（S1-5D）；Gate C 批准按钮保持禁用（无审核记录入口）。
 8. 合并提交 `02c57c9` 已通过 S0-10 推送为 `0e90784`；团队随后将远程 main 更新到 `ab9a335`（仅新增 OpenSpec 文件）。
 9. 未预期异常的服务端日志只含操作名、异常类型与调用链，不含异常消息；定位具体配置/网络原因需本地复现（这是为避免上游 SDK 文本泄漏而做的取舍）。
 10. `task_id` 只做存在性与生成归属校验，**不是用户归属鉴权**：任何调用者仍可按 id 读取其他任务的会话。
@@ -231,9 +252,9 @@ v2.1 六阶段 `Define → Ground → Plan → Create → Revise & Audit → App
 
 | 方向 | 接入位置 | 待解决问题 |
 |---|---|---|
-| Generation / Create | `api/main.py::_bind_generation_task`、`tools/story_post_gen.py` | 让生成消费已确认 Plan + EvidencePack；写 ContentVersion 时保留 Claim 快照；保留 `_evidence_pack` 成功返回 |
+| Generation / Create | `api/story_router.py`、`api/main.py`、`api/create_service.py` | 已接入（S1-5D trigger-only）。待解决：跨重启持久化、生成失败诊断导出 |
 | Knowledge Graph | `api/ground_service.py`、`api/kg_suzhou_reader.py` | 真实 AuraDB 只读验收（需 `NEO4J_*`）；`enrich_pack_with_graph` 接入 Ground；跨源 provenance 校验已就绪 |
-| Evaluation | `api/evaluation.py`、`api/evaluation_part3.py` | 配置真实 judge；Part 2 外部评估器；结果持久化 |
-| Revision Loop | `api/revision_loop.py` | 与 Evaluation 结果、Plan 版本、Gate A 失效联动 |
+| Evaluation | `api/evaluation.py`、`api/evaluation_part3.py` | Part 3 已接入；Part 2 外部评估器；结果持久化 |
+| Revision Loop | `api/revision_loop.py`、`api/formal_revision.py` | 已接入（S1-5D）。待解决：用户自由文本修改意见通道 |
 | Gate C | `api/human_review.py`、`api/main.py` | 新增人工审核记录入口；reviewer 身份与权限 |
 | 持久化 / 权限 | 全部 Store | T1–T6 |

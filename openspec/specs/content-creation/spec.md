@@ -50,4 +50,4 @@
 #### Scenario: 独立生成门禁标记
 
 - **WHEN** 通过独立生成接口成功产出草稿
-- **THEN** 系统 SHALL 将 Gate A/C 标记为 n/a、Gate B 标记为 legacy，并说明其不代表正式门禁通过
+- **THEN** 系统 SHALL 将 legacy 门禁标记为 legacy/n/a（Legacy 旧编号不映射正式 Gate A/B/C），并说明其不代表正式门禁通过

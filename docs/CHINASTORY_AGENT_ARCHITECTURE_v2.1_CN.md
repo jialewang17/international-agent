@@ -17,12 +17,9 @@ ChinaStory Agent v2.1
 │
 ├─ ① DEFINE｜定义任务
 │   │
-│   ├─ Topic / Goal / Genre / Platform / Audience
+│   ├─ Topic / Genre / Platform / Audience / Language
 │   ├─ User Material
 │   └─ TaskContext（任务上下文）
-│          ↓
-│      Gate A｜Task Confirmation
-│      任务确认：做什么、给谁看、在哪个平台、有什么约束
 │
 ├─ ② GROUND｜建立事实基础（知识图谱）
 │   │
@@ -36,9 +33,6 @@ ChinaStory Agent v2.1
 │      Claim ── evidence_refs 证据引用──> EvidenceSpan证据片段 ──> Source
 │          ↓
 │      Sufficiency充分性审查 / Conflict 冲突性审查/ Traceability Check可追溯性审查
-│          ↓
-│      Gate B｜Evidence Exception
-│      证据异常：缺证据、来源冲突、不可追溯、改稿新增事实等
 │
 ├─ ③ PLAN｜跨文化表达规划
 │   │
@@ -48,7 +42,9 @@ ChinaStory Agent v2.1
 │   ├─ Genre Strategy｜体裁策略
 │   └─ Platform Strategy｜平台策略
 │          ↓
-│      Content / Narrative Plan（生成一个内容/故事计划）
+│      Content / Narrative Plan（在证据范围内提出候选方向）
+│      Gate A｜展示前检查每个候选的证据支持
+│      Gate B｜用户选择有据方向并联合确认当前任务与方案
 │
 ├─ ④ CREATE｜内容生产
 │   │
@@ -102,7 +98,7 @@ ChinaStory Agent v2.1
 │   ├─ Evidence Recheck｜证据重新核验
 │   ├─ Fact Drift｜事实漂移检测
 │   ├─ Fact Lock｜已核验事实锁定
-│   ├─ 必要时重新进入 Gate B
+│   ├─ 必要时重新进入 Gate A
 │   └─ Re-evaluation｜重新评价
 │          │
 │          └──── 不满足要求 → Revision Loop → 新版本 → 再评价
@@ -157,7 +153,7 @@ Gate C / Human Review
 
 核心问题：**"事实和证据有没有问题？"**
 
-它与 Ground、Gate B、Revise & Audit 强关联，重点包括：
+它与 Ground、Gate A、Revise & Audit 强关联，重点包括：
 
 -   Claim 是否有证据支持；
 -   Evidence 是否足够、是否真正蕴含 Claim；
@@ -166,7 +162,7 @@ Gate C / Human Review
 -   改稿后是否出现 New Claim；
 -   已核验事实是否发生 Fact Drift；
 -   Fact Lock 是否被破坏；
--   出现异常时是否应重新进入 Gate B。
+-   出现异常时是否应重新进入 Gate A。
 
 **产品定位**：P0 核心运行能力，不只是研究阶段离线评测。
 
@@ -234,7 +230,7 @@ Fact Lock 被破坏？
  ↓
 Evidence Recheck
  ↓
-必要时 Gate B
+必要时 Gate A
  ↓
 重新评价
 ```
@@ -263,7 +259,7 @@ Evidence Pack
       ↓
 Claim–Evidence–Source
       ↓
-Gate B / Create / Evidence Recheck
+Gate A / Create / Evidence Recheck
 ```
 
 与 Vector RAG 的区别：
@@ -283,7 +279,7 @@ Gate B / Create / Evidence Recheck
 
 茶文化：“事实都对，但怎么讲外国人才容易理解？”（国际传播 + Transcreation + Genre + Cultural Distance；）
 
-Conflict Case:“文章改了以后，原来正确的事实有没有被改坏？”(Gate B + Revision + New Claim + Fact Drift + Fact Lock。)
+Conflict Case:“文章改了以后，原来正确的事实有没有被改坏？”(Gate A + Revision + New Claim + Fact Drift + Fact Lock。)
 
 ------------------------------------------------------------------------
 
@@ -298,8 +294,8 @@ Conflict Case:“文章改了以后，原来正确的事实有没有被改坏？
 真实任务流程 / 痛点 / 人工审核节点
   ↓
 Agent 设计调整
-  ├─ Plan 后 Gate A：TaskContext 与当前 NarrativePlan 的联合确认
-  ├─ Ground / Gate B：什么事实风险最值得阻断？
+  ├─ Plan 后 Gate B：TaskContext 与当前 NarrativePlan 的联合确认
+  ├─ Plan 内 Gate A：候选方向展示前应如何解释证据缺口？
   ├─ Plan：真实用户怎样考虑受众、平台和文化距离？
   ├─ Revise & Audit：用户最常改什么、最怕改坏什么？
   ├─ Evaluation：用户认为哪些质量问题最重要？
@@ -348,7 +344,7 @@ B：Knowledge / Retrieval
         ↓
 C：Agent Backend
         ↓
-Claim Binding / Gate B / Create / Recheck / Evaluation
+Claim Binding / Gate A / Create / Recheck / Evaluation
 ```
 
 ------------------------------------------------------------------------
