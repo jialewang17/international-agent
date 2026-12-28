@@ -94,8 +94,8 @@
       <div class="wb-gates">
         <p class="wb-nav-title">门禁</p>
         <ul class="wb-gate-list">
-          <li class="wb-gate" data-gate="A"><span class="wb-gate-id">A</span><span>联合确认</span><b data-gate-state>未通过</b></li>
-          <li class="wb-gate" data-gate="B"><span class="wb-gate-id">B</span><span>证据检查</span><b data-gate-state>未评估</b></li>
+          <li class="wb-gate" data-gate="A"><span class="wb-gate-id">A</span><span>证据检查</span><b data-gate-state>未评估</b></li>
+          <li class="wb-gate" data-gate="B"><span class="wb-gate-id">B</span><span>联合确认</span><b data-gate-state>未通过</b></li>
           <li class="wb-gate" data-gate="C"><span class="wb-gate-id">C</span><span>人工批准</span><b data-gate-state>未批准</b></li>
         </ul>
         <p class="wb-nav-note">Gate 是阶段内的门禁节点，不是额外阶段。</p>
@@ -200,7 +200,7 @@
 
         <div class="wb-banner is-warn" id="planLiveGap" hidden>
           <strong>还没有保存的方案</strong>
-          <p>点击右上角「生成故事方向」：后端会用真实模型基于已回填的 Ground 证据生成 2–3 个候选方向。模型凭据缺失或输出不合格时会明确报错，这里不会伪造方案。</p>
+          <p>请先填写传播任务设置，再选择「生成故事方向」。只展示通过证据支持检查的方向。</p>
         </div>
 
         <div class="wb-plan-layout">
@@ -228,7 +228,7 @@
             <div class="wb-card" id="defineCheckCard">
               <button type="button" class="wb-fold-head" id="btnDefineCheck" aria-expanded="false" aria-controls="defineCheckBody">
                 <span>确认传播任务设置</span>
-                <em>Define 决策 · Gate A 的一部分</em>
+                <em>Define 决策 · Gate B 的一部分</em>
               </button>
               <div class="wb-fold-body" id="defineCheckBody" hidden>
                 <div class="wb-form-grid">
@@ -299,15 +299,12 @@
           </div>
         </div>
 
-        <!-- Gate B status panel: the check runs automatically once right after
-             a successful LIVE Gate A confirmation. There is deliberately no
-             manual "run check" button; refresh only reads server state. -->
         <div class="wb-card" id="gateBPanel" aria-busy="false" hidden>
           <div class="wb-card-head">
-            <h2 class="wb-card-title">Gate B · 方案证据检查</h2>
+            <h2 class="wb-card-title">Gate A · 方案证据检查</h2>
             <span class="wb-tag is-idle" id="gateBStatusBadge">未评估</span>
           </div>
-          <p class="wb-gateb-progress" id="gateBProgress" role="status" aria-live="polite">等待当前方案确认。</p>
+          <p class="wb-gateb-progress" id="gateBProgress" role="status" aria-live="polite">请生成并选择有依据的方向。</p>
           <p class="wb-help" id="gateBInstruction" hidden></p>
           <div class="wb-gateb-details" id="gateBDetails" hidden></div>
           <p class="wb-error" id="gateBError" role="alert" hidden></p>
@@ -320,8 +317,8 @@
 
         <div class="wb-confirm-bar">
           <div class="wb-confirm-copy">
-            <strong>Gate A · 联合确认</strong>
-            <span id="confirmHint">确认后将锁定本次 Define 决策与 Plan 版本，并自动运行一次证据检查（Gate B）。</span>
+            <strong>Gate B · 联合确认</strong>
+            <span id="confirmHint">请确认任务设置与已审查方案。</span>
           </div>
           <button type="button" class="wb-primary" id="btnOpenConfirm" disabled>确认任务与故事方案</button>
         </div>
@@ -337,7 +334,7 @@
 
         <div class="wb-banner is-warn" id="createGateB" hidden>
           <strong>等待可信证据评估</strong>
-          <p id="createGateBText">Gate B 未满足，真实流程不允许进入 Create。前端不会写入或伪造 Gate B 状态。</p>
+          <p id="createGateBText">Gate A 未满足，真实流程不允许进入 Create。前端不会写入或伪造 Gate A 状态。</p>
           <button type="button" class="wb-link-btn" id="btnShowBlockReason">查看阻断原因</button>
         </div>
 
@@ -504,7 +501,7 @@
 
   <div class="wb-drawer-scrim" id="drawerScrim" hidden></div>
 
-  <!-- Gate A confirmation dialog -->
+  <!-- Gate B confirmation dialog -->
   <div class="wb-modal" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" hidden>
     <div class="wb-modal-panel">
       <div class="wb-modal-head">
@@ -513,28 +510,28 @@
       </div>
       <div class="wb-modal-body">
         <section>
-          <h3>A · Define 决策摘要</h3>
+          <h3>Define 决策摘要</h3>
           <dl class="wb-dl" id="confirmDefineSummary"></dl>
         </section>
         <section>
-          <h3>B · Narrative Plan 最终版本</h3>
+          <h3>Narrative Plan 最终版本</h3>
           <div id="confirmPlanSummary" class="wb-prose"></div>
         </section>
-        <p class="wb-help" id="confirmGateBNote">本次确认只通过 Gate A（联合确认），即锁定上面的 Define 决策与 Plan 版本。确认成功后系统会自动运行一次 Gate B · 方案证据检查（无需再手动点击）；真实进入 Create 还需要 Gate B 通过，且只能由可信评估器写入，本页面不会代替它判定。</p>
+        <p class="wb-help" id="confirmGateBNote">本次确认将绑定当前任务设置与已通过证据检查的方案。更改设置后，请重新生成并选择方向。</p>
         <p class="wb-error" id="confirmError" role="alert" hidden></p>
       </div>
       <div class="wb-modal-foot">
         <button type="button" class="wb-secondary" id="btnCancelConfirm">返回修改</button>
-        <button type="button" class="wb-primary" id="btnSubmitConfirm">确认联合任务与方案（Gate A）</button>
+        <button type="button" class="wb-primary" id="btnSubmitConfirm">确认联合任务与方案（Gate B）</button>
       </div>
     </div>
   </div>
 
   <script src="/static/js/workbench/utils.js?v=20261104b"></script>
-  <script src="/static/js/workbench/story-api.js?v=20261104b"></script>
-  <script src="/static/js/workbench/demo-adapter.js?v=20261104"></script>
+  <script src="/static/js/workbench/story-api.js?v=s14c2v2"></script>
+  <script src="/static/js/workbench/demo-adapter.js?v=s14c2v2"></script>
   <script src="/static/js/workbench/generation-adapter.js?v=20261104"></script>
   <script src="/static/js/workbench/evaluation-adapter.js?v=20261104"></script>
-  <script src="/static/js/workbench/workbench.js?v=20261104c"></script>
+  <script src="/static/js/workbench/workbench.js?v=s14c2v2"></script>
 </body>
 </html>

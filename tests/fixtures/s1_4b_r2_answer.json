@@ -1,0 +1,33 @@
+
+{
+  "post": "Tea is everywhere in Chinese daily life — people brew or boil it at home, at work, in teahouses, restaurants, and temples.\n\nIt's an important part of social life and of ceremonies such as weddings and sacrifices.\n\nChina's traditional tea processing techniques and their associated social practices have been inscribed on UNESCO's Representative List of the Intangible Cultural Heritage of Humanity.\n\n#tea #UNESCO #IntangibleCulturalHeritage",
+  "evidence_map": [
+    {
+      "claim_id": "C1",
+      "claim_text": "Tea is everywhere in Chinese daily life — people brew or boil it at home, at work, in teahouses, restaurants, and temples.",
+      "claim_type": "fact",
+      "evidence_ids": ["ev_s13b_tea_unesco"]
+    },
+    {
+      "claim_id": "C2",
+      "claim_text": "It's an important part of social life and of ceremonies such as weddings and sacrifices.",
+      "claim_type": "fact",
+      "evidence_ids": ["ev_s13b_tea_unesco"]
+    },
+    {
+      "claim_id": "C3",
+      "claim_text": "China's traditional tea processing techniques and their associated social practices have been inscribed on UNESCO's Representative List of the Intangible Cultural Heritage of Humanity.",
+      "claim_type": "fact",
+      "evidence_ids": ["ev_s13b_tea_cgtn"]
+    },
+    {
+      "claim_id": "C4",
+      "claim_text": "#tea #UNESCO #IntangibleCulturalHeritage",
+      "claim_type": "tag",
+      "evidence_ids": ["ev_s13b_tea_unesco", "ev_s13b_tea_cgtn"]
+    }
+  ],
+  "research_gaps": [
+    "The term 'sacrifices' in the context of ceremonies may be ambiguous for young overseas readers with limited knowledge of Chinese culture. The canonical evidence (ev_s13b_tea_unesco) uses the term 'sacrifices' without additional clarification, so no explanatory note could be added within the current evidence scope."
+  ]
+}

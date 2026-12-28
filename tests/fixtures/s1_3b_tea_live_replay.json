@@ -1,0 +1,1208 @@
+{
+  "label": "S1-3B_LIVE_TEA_CULTURE_REAL_EVALUATION_REPLAY",
+  "note": "Actual S1-3B live tea-culture target content, canonical EvidencePack with real source spans, actual EvaluationResult, actual evaluation sidecar and real sanitized model diagnostics. Offline replay fixture only; no model/Neo4j calls.",
+  "task_id": "s1-3b-scenario-b-controlled-tea-source",
+  "pack_id": "ep_s13b_controlled_tea_source_v1",
+  "master_version_id": "e8ab792c-1867-4db3-a1a0-47cd80c8dbb0",
+  "target_version_id": "c6f130db-4a5b-45e9-8dc9-e45c91e5c9d6",
+  "evaluation_id": "36c0a393-b34b-46ac-9ac3-c5930994a02b",
+  "content_sha256": "868463f7660ab68e7e7b223ed4a302d15a8b7c9aa93cbbffc159baaf2fcaa6b4",
+  "master_content": "喝茶在中国人的日常生活中无处不在，人们会在家庭、职场、茶馆、餐馆和寺庙里冲泡或煮茶。茶是社交的重要组成部分，也是婚礼、祭祀等仪式的重要媒介。中国传统制茶技艺及其相关社会实践已被列入联合国教科文组织人类非物质文化遗产代表作名录。",
+  "target_content": "Tea is everywhere in Chinese daily life: people brew or boil it at home, at work, in teahouses, restaurants, and temples. Tea is an important part of social life and of ceremonies such as weddings and sacrifices. China's traditional tea processing techniques and their associated social practices have been inscribed on UNESCO's Representative List of the Intangible Cultural Heritage of Humanity.",
+  "pack": {
+    "evidence_pack_id": "ep_s13b_controlled_tea_source_v1",
+    "items": [
+      {
+        "evidence_id": "ev_s13b_tea_unesco",
+        "source_id": "src_s13b_tea_unesco",
+        "statement": "UNESCO: tea is part of daily life and of social and ceremonial practices in China.",
+        "spans": [
+          {
+            "span_id": "span_s13b_tea_unesco",
+            "source_id": "src_s13b_tea_unesco",
+            "text": "Tea is ubiquitous in the Chinese people's daily life and is served steeped or boiled in homes, workplaces, tea houses, restaurants and temples. It is an important part of socialization and of ceremonies such as weddings and sacrifices.",
+            "start": 2895,
+            "end": 3130
+          }
+        ],
+        "category": "culture"
+      },
+      {
+        "evidence_id": "ev_s13b_tea_cgtn",
+        "source_id": "src_s13b_tea_cgtn",
+        "statement": "CGTN: Chinese traditional tea processing and related social practices joined UNESCO's ICH list; six tea categories are described.",
+        "spans": [
+          {
+            "span_id": "span_s13b_tea_cgtn",
+            "source_id": "src_s13b_tea_cgtn",
+            "text": "Traditional tea processing techniques and their associated social practices in China were added to UNESCO's Representative List of the Intangible Cultural Heritage of Humanity... tea producers have developed six categories of tea: green, yellow, dark, white, oolong and black teas.",
+            "start": 3988,
+            "end": 4269
+          }
+        ],
+        "category": "culture"
+      }
+    ],
+    "sources": [
+      {
+        "source_id": "src_s13b_tea_unesco",
+        "uri": "https://ich.unesco.org/en/RL/traditional-tea-processing-techniques-and-associated-social-practices-in-china-01884",
+        "title": "Traditional tea processing techniques and associated social practices in China",
+        "source_type": "UNESCO"
+      },
+      {
+        "source_id": "src_s13b_tea_cgtn",
+        "uri": "https://news.cgtn.com/news/2022-11-30/Chinese-tea-making-joins-UNESCO-list-1fnlKJ9kTsc/index.html",
+        "title": "Chinese tea making joins UNESCO list",
+        "source_type": "CGTN"
+      }
+    ],
+    "status": "ready"
+  },
+  "target_evidence_map": [
+    {
+      "claim_id": "C1",
+      "claim_text": "Tea is everywhere in Chinese daily life: people brew or boil it at home, at work, in teahouses, restaurants, and temples.",
+      "claim_type": "fact",
+      "evidence_ids": [
+        "ev_s13b_tea_unesco"
+      ],
+      "support_status": "NOT_EVALUATED"
+    },
+    {
+      "claim_id": "C2",
+      "claim_text": "Tea is an important part of social life and of ceremonies such as weddings and sacrifices.",
+      "claim_type": "fact",
+      "evidence_ids": [
+        "ev_s13b_tea_unesco"
+      ],
+      "support_status": "NOT_EVALUATED"
+    },
+    {
+      "claim_id": "C3",
+      "claim_text": "China's traditional tea processing techniques and their associated social practices have been inscribed on UNESCO's Representative List of the Intangible Cultural Heritage of Humanity.",
+      "claim_type": "fact",
+      "evidence_ids": [
+        "ev_s13b_tea_cgtn"
+      ],
+      "support_status": "NOT_EVALUATED"
+    }
+  ],
+  "evaluation_result": {
+    "evaluation_id": "36c0a393-b34b-46ac-9ac3-c5930994a02b",
+    "content_version_id": "c6f130db-4a5b-45e9-8dc9-e45c91e5c9d6",
+    "part": "evaluation",
+    "status": "REVISION_RECOMMENDED",
+    "issues": [
+      "The term 'sacrifices' translating 祭祀 appears without contextual explanation, potentially causing young overseas readers to misinterpret the cultural reference.",
+      "The term 'sacrifices' (translating 祭祀) appears without contextual explanation; young overseas readers with limited knowledge may not associate it with Chinese ancestral-offering rituals rather than the general English sense of relinquishing something.",
+      "The content does not visibly reflect the audience profile of young overseas readers on Instagram; tone and structure remain generic.",
+      "The tone and structure are generic and encyclopedic; the audience profile (young overseas readers, Instagram) has limited visible impact on content design choices such as hook, framing, or relatable entry points.",
+      "Content designated as an Instagram social post reads like an encyclopedia entry, lacking platform-appropriate tone, hook, visual cues, and engagement elements.",
+      "No platform-appropriate engagement elements such as a conversational hook, visual cues, or a prompt for further interaction are present.",
+      "The tone, structure, and register are encyclopedic rather than suited to an Instagram social post for young readers.",
+      "The text is explanation-heavy with no distinctive narrative entry, specific human story, or scene that would drive continued reading on a social platform.",
+      "The register is slightly formal and written for a social-media context, though not unnatural or sloganeering.",
+      "Master content describes tea as an 'important medium/vehicle' (重要媒介) of ceremonies, but the English renders it as 'an important part of,' slightly reducing the cultural specificity of tea's ritual role.",
+      "The translation 'sacrifices' for 祭祀 is accurate but minimally contextualized for the target audience."
+    ],
+    "scores": {
+      "cross_cultural_comprehensibility": 4.0,
+      "cultural_expression_quality": 4.0,
+      "audience_fit": 3.0,
+      "narrative_engagement_potential": 3.0,
+      "genre_platform_fit": 2.0,
+      "naturalness_non_sloganeering": 4.0
+    },
+    "task_id": "s1-3b-scenario-b-controlled-tea-source",
+    "rubric_version": "CHINASTORY_CONTENT_QUALITY_RUBRIC_v2.1",
+    "claim_traces": [
+      {
+        "claim_id": "clm_b3d9d203fbfb7a5ca9e87887bdc276d875ffcbf36981b4059d927238a7e0714a",
+        "status": "supported",
+        "detail": ""
+      },
+      {
+        "claim_id": "clm_f0414b14dcda6f5a3c7909f2d0044d41e80dc3f37e7fef550b9363d3a44855ed",
+        "status": "supported",
+        "detail": ""
+      },
+      {
+        "claim_id": "clm_5b433fa2bbf19e62e2665ad3265b09ba4b951eac732b35e1ff158cf5d5c795c0",
+        "status": "supported",
+        "detail": ""
+      }
+    ],
+    "dimensions": [
+      {
+        "dimension_id": "cross_cultural_comprehensibility",
+        "score": 4,
+        "confidence": null,
+        "rationale": "The content is overall easy to understand for readers with limited prior knowledge. Tea's ubiquity is illustrated with concrete locations, and the UNESCO listing is stated with its full official name, which is self-explanatory. However, the term 'sacrifices' translating 祭祀 may carry different connotations for young overseas readers (e.g., giving something up vs. ritual offerings to ancestors), and no brief contextual gloss is provided. This does not block main-message comprehension but leaves a minor cultural-knowledge gap.",
+        "evidence_spans": [
+          {
+            "span_id": "",
+            "source_id": "",
+            "text": "ceremonies such as weddings and sacrifices",
+            "start": 169,
+            "end": 211
+          },
+          {
+            "span_id": "",
+            "source_id": "",
+            "text": "China's traditional tea processing techniques and their associated social practices have been inscribed on UNESCO's Representative List of the Intangible Cultural Heritage of Humanity.",
+            "start": 213,
+            "end": 397
+          }
+        ],
+        "problems": [
+          "The term 'sacrifices' (translating 祭祀) appears without contextual explanation; young overseas readers with limited knowledge may not associate it with Chinese ancestral-offering rituals rather than the general English sense of relinquishing something."
+        ],
+        "revision_suggestion": "Add a brief parenthetical or appositive explanation at the first occurrence of 'sacrifices' (e.g., 'ritual offerings to ancestors') using only existing verified evidence; do not introduce new historical claims."
+      },
+      {
+        "dimension_id": "cultural_expression_quality",
+        "score": 4,
+        "confidence": null,
+        "rationale": "Cultural details are accurate, specific, and contextualized with concrete locations (home, work, teahouses, restaurants, temples) and ceremony types (weddings, sacrifices). No stereotyping, exoticization, or inappropriate analogies are present. The UNESCO inscription is stated factually without embellishment. A minor issue is that the master's '重要媒介' (important medium/vehicle) is rendered as 'an important part of,' slightly flattening the cultural role of tea as a ritual medium, and 'sacrifices' for 祭祀 is somewhat decontextualized. These do not alter the core cultural meaning.",
+        "evidence_spans": [
+          {
+            "span_id": "",
+            "source_id": "",
+            "text": "people brew or boil it at home, at work, in teahouses, restaurants, and temples.",
+            "start": 41,
+            "end": 121
+          },
+          {
+            "span_id": "",
+            "source_id": "",
+            "text": "Tea is an important part of social life and of ceremonies such as weddings and sacrifices.",
+            "start": 122,
+            "end": 212
+          }
+        ],
+        "problems": [
+          "Master content describes tea as an 'important medium/vehicle' (重要媒介) of ceremonies, but the English renders it as 'an important part of,' slightly reducing the cultural specificity of tea's ritual role.",
+          "The translation 'sacrifices' for 祭祀 is accurate but minimally contextualized for the target audience."
+        ],
+        "revision_suggestion": "Consider restoring the sense of tea as a medium or vehicle in ceremonies (e.g., 'tea serves as a key medium in ceremonies') and adding a brief cultural gloss for 'sacrifices,' using only existing verified evidence."
+      },
+      {
+        "dimension_id": "audience_fit",
+        "score": 3,
+        "confidence": null,
+        "rationale": "The language is accessible and the information depth is appropriate for readers with limited prior knowledge. However, the content reads like a general informational summary rather than content specifically designed for 'young overseas readers interested in Chinese culture' on Instagram. There is no adjustment in tone, cognitive entry point, or presentation strategy that reflects the audience profile. The encyclopedic register does not match the expected engagement style for young social-media users.",
+        "evidence_spans": [
+          {
+            "span_id": "",
+            "source_id": "",
+            "text": "Tea is everywhere in Chinese daily life: people brew or boil it at home, at work, in teahouses, restaurants, and temples.",
+            "start": 0,
+            "end": 121
+          },
+          {
+            "span_id": "",
+            "source_id": "",
+            "text": "Tea is an important part of social life and of ceremonies such as weddings and sacrifices.",
+            "start": 122,
+            "end": 212
+          }
+        ],
+        "problems": [
+          "The tone and structure are generic and encyclopedic; the audience profile (young overseas readers, Instagram) has limited visible impact on content design choices such as hook, framing, or relatable entry points."
+        ],
+        "revision_suggestion": "Reframe the opening and structure to create a more relatable cognitive entry point for young overseas readers (e.g., start with a vivid, concrete scene or question), while preserving all verified facts and the core message."
+      },
+      {
+        "dimension_id": "narrative_engagement_potential",
+        "score": 3,
+        "confidence": null,
+        "rationale": "The content has a complete structure with a logical progression from ubiquity to social significance to UNESCO recognition. The opening 'Tea is everywhere in Chinese daily life' provides a reasonable cognitive entry. However, the text is predominantly explanatory and informational, lacking specific characters, actions, scenes, or a narrative arc that would sustain continued reading. There is no sensory or experiential dimension to transform facts into a story.",
+        "evidence_spans": [
+          {
+            "span_id": "",
+            "source_id": "",
+            "text": "Tea is everywhere in Chinese daily life: people brew or boil it at home, at work, in teahouses, restaurants, and temples.",
+            "start": 0,
+            "end": 121
+          },
+          {
+            "span_id": "",
+            "source_id": "",
+            "text": "China's traditional tea processing techniques and their associated social practices have been inscribed on UNESCO's Representative List of the Intangible Cultural Heritage of Humanity.",
+            "start": 213,
+            "end": 397
+          }
+        ],
+        "problems": [
+          "The text is explanation-heavy with no distinctive narrative entry, specific human story, or scene that would drive continued reading on a social platform."
+        ],
+        "revision_suggestion": "Introduce a concrete scene, person, or moment (supported by existing evidence) early in the text to create a narrative hook, without fabricating events or adding unsupported facts."
+      },
+      {
+        "dimension_id": "genre_platform_fit",
+        "score": 2,
+        "confidence": null,
+        "rationale": "The content is designated as a social_post on Instagram, but it reads like an encyclopedia entry. It lacks Instagram-appropriate features: no engaging hook format, no visual storytelling cues, no conversational or relatable tone, and no interaction or further-engagement prompt. While the length is within Instagram caption limits and the content focuses on one topic, the formal register and structure are significantly mismatched with the platform's social, visual, and conversational norms.",
+        "evidence_spans": [
+          {
+            "span_id": "",
+            "source_id": "",
+            "text": "Tea is everywhere in Chinese daily life: people brew or boil it at home, at work, in teahouses, restaurants, and temples. Tea is an important part of social life and of ceremonies such as weddings and sacrifices. China's traditional tea processing techniques and their associated social practices have been inscribed on UNESCO's Representative List of the Intangible Cultural Heritage of Humanity.",
+            "start": 0,
+            "end": 397
+          }
+        ],
+        "problems": [
+          "The tone, structure, and register are encyclopedic rather than suited to an Instagram social post for young readers.",
+          "No platform-appropriate engagement elements such as a conversational hook, visual cues, or a prompt for further interaction are present."
+        ],
+        "revision_suggestion": "Restructure the text for Instagram: use a concise, attention-grabbing opening line, break information into visually scannable segments, adopt a more conversational tone, and add a natural invitation to learn more—all while preserving verified facts."
+      },
+      {
+        "dimension_id": "naturalness_non_sloganeering",
+        "score": 4,
+        "confidence": null,
+        "rationale": "The English is natural, clear, and free of mechanical translation artifacts, AI template structures, or propaganda tone. The language is factual and restrained, conveying meaning through concrete details rather than abstract value judgments or slogans. The only minor issue is a slightly formal, written register that feels more like a reference text than natural social-media language, but this does not constitute sloganeering or unnatural expression.",
+        "evidence_spans": [
+          {
+            "span_id": "",
+            "source_id": "",
+            "text": "Tea is everywhere in Chinese daily life: people brew or boil it at home, at work, in teahouses, restaurants, and temples.",
+            "start": 0,
+            "end": 121
+          },
+          {
+            "span_id": "",
+            "source_id": "",
+            "text": "Tea is an important part of social life and of ceremonies such as weddings and sacrifices.",
+            "start": 122,
+            "end": 212
+          }
+        ],
+        "problems": [
+          "The register is slightly formal and written for a social-media context, though not unnatural or sloganeering."
+        ],
+        "revision_suggestion": "Soften the formal register slightly to better match conversational social-media English, while keeping all factual content intact."
+      }
+    ],
+    "priority_issues": [
+      {
+        "issue_id": "E-D1-001",
+        "dimension_id": "cross_cultural_comprehensibility",
+        "severity": "medium",
+        "problem": "The term 'sacrifices' translating 祭祀 appears without contextual explanation, potentially causing young overseas readers to misinterpret the cultural reference.",
+        "reason": "In English, 'sacrifices' can connote giving something up rather than ritual offerings to ancestors; without a brief gloss, the cultural meaning may not be fully accessible to the target audience.",
+        "evidence_spans": [
+          {
+            "span_id": "",
+            "source_id": "",
+            "text": "ceremonies such as weddings and sacrifices",
+            "start": 169,
+            "end": 211
+          }
+        ]
+      },
+      {
+        "issue_id": "cross_cultural_comprehensibility-4",
+        "dimension_id": "cross_cultural_comprehensibility",
+        "severity": "",
+        "problem": "The term 'sacrifices' (translating 祭祀) appears without contextual explanation; young overseas readers with limited knowledge may not associate it with Chinese ancestral-offering rituals rather than the general English sense of relinquishing something.",
+        "reason": "",
+        "evidence_spans": []
+      },
+      {
+        "issue_id": "E-D3-001",
+        "dimension_id": "audience_fit",
+        "severity": "medium",
+        "problem": "The content does not visibly reflect the audience profile of young overseas readers on Instagram; tone and structure remain generic.",
+        "reason": "The audience profile should influence content design choices such as cognitive entry point, relatable framing, and conversational tone, but the current text reads like a general informational draft.",
+        "evidence_spans": [
+          {
+            "span_id": "",
+            "source_id": "",
+            "text": "Tea is everywhere in Chinese daily life: people brew or boil it at home, at work, in teahouses, restaurants, and temples.",
+            "start": 0,
+            "end": 121
+          }
+        ]
+      },
+      {
+        "issue_id": "audience_fit-7",
+        "dimension_id": "audience_fit",
+        "severity": "",
+        "problem": "The tone and structure are generic and encyclopedic; the audience profile (young overseas readers, Instagram) has limited visible impact on content design choices such as hook, framing, or relatable entry points.",
+        "reason": "",
+        "evidence_spans": []
+      },
+      {
+        "issue_id": "E-D5-001",
+        "dimension_id": "genre_platform_fit",
+        "severity": "high",
+        "problem": "Content designated as an Instagram social post reads like an encyclopedia entry, lacking platform-appropriate tone, hook, visual cues, and engagement elements.",
+        "reason": "Instagram social posts require a conversational tone, scannable structure, and engagement prompts; the current formal, monolithic paragraph does not meet multiple genre and platform requirements.",
+        "evidence_spans": [
+          {
+            "span_id": "",
+            "source_id": "",
+            "text": "Tea is everywhere in Chinese daily life: people brew or boil it at home, at work, in teahouses, restaurants, and temples. Tea is an important part of social life and of ceremonies such as weddings and sacrifices. China's traditional tea processing techniques and their associated social practices have been inscribed on UNESCO's Representative List of the Intangible Cultural Heritage of Humanity.",
+            "start": 0,
+            "end": 397
+          }
+        ]
+      },
+      {
+        "issue_id": "genre_platform_fit-10",
+        "dimension_id": "genre_platform_fit",
+        "severity": "",
+        "problem": "No platform-appropriate engagement elements such as a conversational hook, visual cues, or a prompt for further interaction are present.",
+        "reason": "",
+        "evidence_spans": []
+      },
+      {
+        "issue_id": "genre_platform_fit-9",
+        "dimension_id": "genre_platform_fit",
+        "severity": "",
+        "problem": "The tone, structure, and register are encyclopedic rather than suited to an Instagram social post for young readers.",
+        "reason": "",
+        "evidence_spans": []
+      },
+      {
+        "issue_id": "narrative_engagement_potential-8",
+        "dimension_id": "narrative_engagement_potential",
+        "severity": "",
+        "problem": "The text is explanation-heavy with no distinctive narrative entry, specific human story, or scene that would drive continued reading on a social platform.",
+        "reason": "",
+        "evidence_spans": []
+      },
+      {
+        "issue_id": "naturalness_non_sloganeering-11",
+        "dimension_id": "naturalness_non_sloganeering",
+        "severity": "",
+        "problem": "The register is slightly formal and written for a social-media context, though not unnatural or sloganeering.",
+        "reason": "",
+        "evidence_spans": []
+      },
+      {
+        "issue_id": "cultural_expression_quality-5",
+        "dimension_id": "cultural_expression_quality",
+        "severity": "",
+        "problem": "Master content describes tea as an 'important medium/vehicle' (重要媒介) of ceremonies, but the English renders it as 'an important part of,' slightly reducing the cultural specificity of tea's ritual role.",
+        "reason": "",
+        "evidence_spans": []
+      },
+      {
+        "issue_id": "cultural_expression_quality-6",
+        "dimension_id": "cultural_expression_quality",
+        "severity": "",
+        "problem": "The translation 'sacrifices' for 祭祀 is accurate but minimally contextualized for the target audience.",
+        "reason": "",
+        "evidence_spans": []
+      }
+    ],
+    "revision_suggestions": [
+      {
+        "target_dimension": "genre_platform_fit",
+        "problem": "Content reads as an encyclopedia entry rather than an Instagram social post; lacks platform-appropriate tone, structure, and engagement elements.",
+        "instruction": "Restructure for Instagram: use a concise hook opening line, break into visually scannable segments, adopt a conversational tone suitable for young readers, and add a natural invitation to learn more. Preserve all verified facts and the UNESCO listing statement.",
+        "preserve": [
+          "verified_facts",
+          "unesco_listing_statement",
+          "concrete_locations_list"
+        ]
+      },
+      {
+        "target_dimension": "cross_cultural_comprehensibility",
+        "problem": "The term 'sacrifices' (祭祀) lacks contextual explanation for young overseas readers with limited knowledge.",
+        "instruction": "At the first occurrence of 'sacrifices,' add a brief parenthetical or appositive explanation (e.g., 'sacrifices—ritual offerings to ancestors') using only existing verified evidence. Do not introduce new historical claims or dates.",
+        "preserve": [
+          "verified_facts",
+          "ceremony_types_list"
+        ]
+      },
+      {
+        "target_dimension": "audience_fit",
+        "problem": "The encyclopedic tone and generic structure do not reflect the target audience of young overseas readers interested in Chinese culture.",
+        "instruction": "Reframe the opening with a relatable cognitive entry point (e.g., a vivid scene or question grounded in verified evidence) and adjust the tone to be more conversational and inviting for young readers. Do not assume nationality-based preferences or add unsupported facts.",
+        "preserve": [
+          "verified_facts",
+          "core_message"
+        ]
+      },
+      {
+        "target_dimension": "cultural_expression_quality",
+        "problem": "",
+        "instruction": "Consider restoring the sense of tea as a medium or vehicle in ceremonies (e.g., 'tea serves as a key medium in ceremonies') and adding a brief cultural gloss for 'sacrifices,' using only existing verified evidence.",
+        "preserve": []
+      },
+      {
+        "target_dimension": "narrative_engagement_potential",
+        "problem": "",
+        "instruction": "Introduce a concrete scene, person, or moment (supported by existing evidence) early in the text to create a narrative hook, without fabricating events or adding unsupported facts.",
+        "preserve": []
+      },
+      {
+        "target_dimension": "naturalness_non_sloganeering",
+        "problem": "",
+        "instruction": "Soften the formal register slightly to better match conversational social-media English, while keeping all factual content intact.",
+        "preserve": []
+      }
+    ],
+    "overall_score": null,
+    "return_to_part1": false,
+    "real_audience_evaluation": "NOT_EVALUATED",
+    "human_review": "PENDING",
+    "plan_revision": 1,
+    "evidence_pack_id": "ep_s13b_controlled_tea_source_v1",
+    "content_sha256": "868463f7660ab68e7e7b223ed4a302d15a8b7c9aa93cbbffc159baaf2fcaa6b4",
+    "master_version_id": "e8ab792c-1867-4db3-a1a0-47cd80c8dbb0",
+    "audit": {
+      "evaluator": "chinastory_llm_evaluation_judge",
+      "evaluator_type": "judge",
+      "rubric_version": "CHINASTORY_CONTENT_QUALITY_RUBRIC_v2.1",
+      "calibration_set_version": "",
+      "prompt_version": "chinastory-eval-llm-v1-49d491e9aab3",
+      "task_context_version": "s1-3a-evaluation-input-v1",
+      "part1_status": "PASS",
+      "created_at": "2026-12-18T03:19:20.035149Z",
+      "plan_revision": 1,
+      "evidence_pack_id": "ep_s13b_controlled_tea_source_v1",
+      "content_sha256": "868463f7660ab68e7e7b223ed4a302d15a8b7c9aa93cbbffc159baaf2fcaa6b4",
+      "master_version_id": "e8ab792c-1867-4db3-a1a0-47cd80c8dbb0",
+      "model_provider": "openai",
+      "model_profile": "text_generation",
+      "model_calls": 2,
+      "diagnostic_id": "diag_e75c241481bd4c1280ea48e4d67a1998",
+      "step_audit_verdict": "COMPLETE"
+    }
+  },
+  "evaluation_sidecar": {
+    "part1": {
+      "content_version_id": "c6f130db-4a5b-45e9-8dc9-e45c91e5c9d6",
+      "task_id": "s1-3b-scenario-b-controlled-tea-source",
+      "evidence_pack_id": "ep_s13b_controlled_tea_source_v1",
+      "content_sha256": "868463f7660ab68e7e7b223ed4a302d15a8b7c9aa93cbbffc159baaf2fcaa6b4",
+      "content_role": "target",
+      "status": "PASS",
+      "claims": [
+        {
+          "claim_id": "clm_b3d9d203fbfb7a5ca9e87887bdc276d875ffcbf36981b4059d927238a7e0714a",
+          "claim_text": "Tea is everywhere in Chinese daily life: people brew or boil it at home, at work, in teahouses, restaurants, and temples.",
+          "structural_flags": [],
+          "claim_class": "FACTUAL_CLAIM",
+          "question_classification": "NOT_QUESTION_FORM",
+          "candidate_association_status": "CANDIDATE_LINKED",
+          "linked_candidate_refs": [
+            {
+              "row_index": 0,
+              "candidate_claim_id": "C1",
+              "edge_id": "cle_80361ec8292c978a865c0f8a43a46a5cad4b9ba16493a79e7e3b11415350bb96"
+            }
+          ],
+          "candidate_evidence_ids": [
+            "ev_s13b_tea_unesco"
+          ],
+          "claim_store_evidence_ids": [],
+          "evidence_traceability_status": "TRACEABLE_TO_CANONICAL_PACK",
+          "evidence_traceability_detail": {
+            "status": "TRACEABLE_TO_CANONICAL_PACK",
+            "candidate_evidence_ids": [
+              "ev_s13b_tea_unesco"
+            ],
+            "traceable_evidence_ids": [
+              "ev_s13b_tea_unesco"
+            ],
+            "missing_from_pack_evidence_ids": [],
+            "missing_source_evidence_ids": []
+          },
+          "original_span_status": "ORIGINAL_SPAN_AVAILABLE",
+          "original_span_detail": {
+            "status": "ORIGINAL_SPAN_AVAILABLE",
+            "available_evidence_ids": [
+              "ev_s13b_tea_unesco"
+            ],
+            "missing_span_evidence_ids": [],
+            "original_source_verification": "NOT_VERIFIED"
+          },
+          "original_source_verification": "NOT_VERIFIED",
+          "human_confirmation": "PENDING",
+          "semantic_support_status": "SUPPORTED",
+          "semantic_support_detail": {
+            "rationale": "The UNESCO original span states tea is 'ubiquitous in the Chinese people's daily life and is served steeped or boiled in homes, workplaces, tea houses, restaurants and temples,' which directly matches the claim's assertion that tea is everywhere in daily life and brewed or boiled in the listed settings.",
+            "supported_aspects": [
+              "Tea is ubiquitous/everywhere in Chinese daily life",
+              "People brew or boil tea",
+              "Tea is consumed at home, at work, in teahouses, restaurants, and temples"
+            ],
+            "unsupported_aspects": [],
+            "contradictions": [],
+            "missing_information": [],
+            "evidence_ids": [
+              "ev_s13b_tea_unesco"
+            ],
+            "judge": "chinastory_part1_semantic_judge",
+            "claim_class": "FACTUAL_CLAIM"
+          },
+          "claim_gate_status": "PASSED",
+          "blocking_reasons": [],
+          "claim_trace_status": "supported",
+          "claim_trace_detail": ""
+        },
+        {
+          "claim_id": "clm_f0414b14dcda6f5a3c7909f2d0044d41e80dc3f37e7fef550b9363d3a44855ed",
+          "claim_text": "Tea is an important part of social life and of ceremonies such as weddings and sacrifices.",
+          "structural_flags": [],
+          "claim_class": "FACTUAL_CLAIM",
+          "question_classification": "NOT_QUESTION_FORM",
+          "candidate_association_status": "CANDIDATE_LINKED",
+          "linked_candidate_refs": [
+            {
+              "row_index": 1,
+              "candidate_claim_id": "C2",
+              "edge_id": "cle_7fbaa67c7387bfba8d3161b011c61d7def3d1146d902d37d6a50906e0a328844"
+            }
+          ],
+          "candidate_evidence_ids": [
+            "ev_s13b_tea_unesco"
+          ],
+          "claim_store_evidence_ids": [],
+          "evidence_traceability_status": "TRACEABLE_TO_CANONICAL_PACK",
+          "evidence_traceability_detail": {
+            "status": "TRACEABLE_TO_CANONICAL_PACK",
+            "candidate_evidence_ids": [
+              "ev_s13b_tea_unesco"
+            ],
+            "traceable_evidence_ids": [
+              "ev_s13b_tea_unesco"
+            ],
+            "missing_from_pack_evidence_ids": [],
+            "missing_source_evidence_ids": []
+          },
+          "original_span_status": "ORIGINAL_SPAN_AVAILABLE",
+          "original_span_detail": {
+            "status": "ORIGINAL_SPAN_AVAILABLE",
+            "available_evidence_ids": [
+              "ev_s13b_tea_unesco"
+            ],
+            "missing_span_evidence_ids": [],
+            "original_source_verification": "NOT_VERIFIED"
+          },
+          "original_source_verification": "NOT_VERIFIED",
+          "human_confirmation": "PENDING",
+          "semantic_support_status": "SUPPORTED",
+          "semantic_support_detail": {
+            "rationale": "The UNESCO original span states tea 'is an important part of socialization and of ceremonies such as weddings and sacrifices,' directly matching the claim's assertion about tea's role in social life and specific ceremonies.",
+            "supported_aspects": [
+              "Tea is an important part of social life/socialization",
+              "Tea is part of ceremonies such as weddings and sacrifices"
+            ],
+            "unsupported_aspects": [],
+            "contradictions": [],
+            "missing_information": [],
+            "evidence_ids": [
+              "ev_s13b_tea_unesco"
+            ],
+            "judge": "chinastory_part1_semantic_judge",
+            "claim_class": "FACTUAL_CLAIM"
+          },
+          "claim_gate_status": "PASSED",
+          "blocking_reasons": [],
+          "claim_trace_status": "supported",
+          "claim_trace_detail": ""
+        },
+        {
+          "claim_id": "clm_5b433fa2bbf19e62e2665ad3265b09ba4b951eac732b35e1ff158cf5d5c795c0",
+          "claim_text": "China's traditional tea processing techniques and their associated social practices have been inscribed on UNESCO's Representative List of the Intangible Cultural Heritage of Humanity.",
+          "structural_flags": [],
+          "claim_class": "FACTUAL_CLAIM",
+          "question_classification": "NOT_QUESTION_FORM",
+          "candidate_association_status": "CANDIDATE_LINKED",
+          "linked_candidate_refs": [
+            {
+              "row_index": 2,
+              "candidate_claim_id": "C3",
+              "edge_id": "cle_f32a749deaed0022d742294caa1f12a113481c05a6f39ceebf8edd1245dc9ffe"
+            }
+          ],
+          "candidate_evidence_ids": [
+            "ev_s13b_tea_cgtn"
+          ],
+          "claim_store_evidence_ids": [],
+          "evidence_traceability_status": "TRACEABLE_TO_CANONICAL_PACK",
+          "evidence_traceability_detail": {
+            "status": "TRACEABLE_TO_CANONICAL_PACK",
+            "candidate_evidence_ids": [
+              "ev_s13b_tea_cgtn"
+            ],
+            "traceable_evidence_ids": [
+              "ev_s13b_tea_cgtn"
+            ],
+            "missing_from_pack_evidence_ids": [],
+            "missing_source_evidence_ids": []
+          },
+          "original_span_status": "ORIGINAL_SPAN_AVAILABLE",
+          "original_span_detail": {
+            "status": "ORIGINAL_SPAN_AVAILABLE",
+            "available_evidence_ids": [
+              "ev_s13b_tea_cgtn"
+            ],
+            "missing_span_evidence_ids": [],
+            "original_source_verification": "NOT_VERIFIED"
+          },
+          "original_source_verification": "NOT_VERIFIED",
+          "human_confirmation": "PENDING",
+          "semantic_support_status": "SUPPORTED",
+          "semantic_support_detail": {
+            "rationale": "The CGTN original span states that 'Traditional tea processing techniques and their associated social practices in China were added to UNESCO's Representative List of the Intangible Cultural Heritage of Humanity,' which directly supports the claim.",
+            "supported_aspects": [
+              "China's traditional tea processing techniques and associated social practices were inscribed/added to UNESCO's Representative List of the Intangible Cultural Heritage of Humanity"
+            ],
+            "unsupported_aspects": [],
+            "contradictions": [],
+            "missing_information": [],
+            "evidence_ids": [
+              "ev_s13b_tea_cgtn"
+            ],
+            "judge": "chinastory_part1_semantic_judge",
+            "claim_class": "FACTUAL_CLAIM"
+          },
+          "claim_gate_status": "PASSED",
+          "blocking_reasons": [],
+          "claim_trace_status": "supported",
+          "claim_trace_detail": ""
+        }
+      ],
+      "issues": [],
+      "blocking_claim_ids": [],
+      "passed_claim_ids": [
+        "clm_b3d9d203fbfb7a5ca9e87887bdc276d875ffcbf36981b4059d927238a7e0714a",
+        "clm_f0414b14dcda6f5a3c7909f2d0044d41e80dc3f37e7fef550b9363d3a44855ed",
+        "clm_5b433fa2bbf19e62e2665ad3265b09ba4b951eac732b35e1ff158cf5d5c795c0"
+      ],
+      "non_factual_claim_ids": [],
+      "evidence_summary": {
+        "evidence_count": 2,
+        "original_span_available_count": 2,
+        "original_span_missing_count": 0,
+        "semantic_support_counts": {
+          "SUPPORTED": 3
+        }
+      },
+      "semantic_judge": {
+        "name": "chinastory_part1_semantic_judge",
+        "model": "glm-5.2",
+        "called": true,
+        "status": "APPLIED",
+        "error_code": "",
+        "diagnostic_id": "diag_bb28e84132334f85bd0129a3cc0752b4",
+        "model_calls": 1,
+        "is_test_double": false,
+        "question_claim_ids": [],
+        "question_classifications": {},
+        "provider": "openai",
+        "profile": "text_generation",
+        "elapsed_seconds": 13.572,
+        "prompt_chars": 5962,
+        "finish_reason": "stop",
+        "usage_metadata": {
+          "completion_tokens": 1024,
+          "prompt_tokens": 1573,
+          "total_tokens": 2597,
+          "completion_tokens_details": {
+            "accepted_prediction_tokens": null,
+            "audio_tokens": null,
+            "reasoning_tokens": 362,
+            "rejected_prediction_tokens": null,
+            "text_tokens": null
+          },
+          "prompt_tokens_details": {
+            "audio_tokens": null,
+            "cache_write_tokens": null,
+            "cached_tokens": 512,
+            "image_tokens": null,
+            "text_tokens": null
+          }
+        }
+      },
+      "original_source_verification": "NOT_VERIFIED",
+      "human_confirmation": "PENDING",
+      "human_review": "PENDING"
+    },
+    "step_audit": {
+      "pipeline": "evaluation",
+      "context": {
+        "evaluation_id": "36c0a393-b34b-46ac-9ac3-c5930994a02b",
+        "content_version_id": "c6f130db-4a5b-45e9-8dc9-e45c91e5c9d6",
+        "task_id": "s1-3b-scenario-b-controlled-tea-source",
+        "part1_status": "PASS",
+        "judge": "chinastory_llm_evaluation_judge"
+      },
+      "steps": [
+        {
+          "step_id": "E00",
+          "name": "前置检查与 Part 1 门禁",
+          "stage": "Part 3 / Precheck",
+          "required": true,
+          "status": "OK",
+          "reason": "",
+          "detail": {
+            "part1_status": "PASS",
+            "content_sha256": "868463f7660ab68e7e7b223ed4a302d15a8b7c9aa93cbbffc159baaf2fcaa6b4",
+            "content_chars": 397
+          },
+          "contract": "读齐 evaluation_id/task/version/rubric/受众/正文/part1_status；Part 1 未通过即 RETURN_TO_PART1，不产出六维分数。",
+          "evidence": [
+            "skills/china-story-evaluation/references/step-contracts.md::### E00",
+            "skills/china-story-evaluation/SKILL.md::## 1. 调用前置检查（MUST）",
+            "api/evaluation.py::if part1.status != PART1_PASS:"
+          ]
+        },
+        {
+          "step_id": "E01",
+          "name": "资料加载（Rubric 与专项检查）",
+          "stage": "Part 3 / Load",
+          "required": true,
+          "status": "OK",
+          "reason": "",
+          "detail": {
+            "rubric_version": "CHINASTORY_CONTENT_QUALITY_RUBRIC_v2.1",
+            "dimensions_expected": 6
+          },
+          "contract": "加载正式 Rubric v2.1 的 D1–D6 行为锚点、跨文化检查、本体裁专项检查与修改指令规则；Rubric 不可读则停止评分。",
+          "evidence": [
+            "skills/china-story-evaluation/references/step-contracts.md::### E01",
+            "skills/china-story-evaluation/SKILL.md::## 2. 加载资料（按需读取）",
+            "api/rubric_loader.py::def load_rubric("
+          ]
+        },
+        {
+          "step_id": "E02",
+          "name": "逐维评价（D1–D6 独立评分）",
+          "stage": "Part 3 / Score",
+          "required": true,
+          "status": "OK",
+          "reason": "",
+          "detail": {
+            "dimensions_count": 6,
+            "score_vector": [
+              4,
+              4,
+              3,
+              3,
+              2,
+              4
+            ],
+            "judge": "chinastory_llm_evaluation_judge",
+            "model": "glm-5.2"
+          },
+          "contract": "六维各自对照 BARS 给 1–5 整数分，维度唯一、不平均、不跨维代替；裁判输出不合法即失败，不做静默修补。",
+          "evidence": [
+            "skills/china-story-evaluation/references/step-contracts.md::### E02",
+            "skills/china-story-evaluation/SKILL.md::## 3. 逐维度评价（六维均独立，不平均）",
+            "api/evaluation_part3.py::def _validate_dimensions("
+          ]
+        },
+        {
+          "step_id": "E03",
+          "name": "原文定位与最小修改指令",
+          "stage": "Part 3 / Locate",
+          "required": true,
+          "status": "OK",
+          "reason": "",
+          "detail": {
+            "spans_checked": 14,
+            "suggestions_count": 6
+          },
+          "contract": "evidence_spans 用码点下标且 content.text[start:end] == span.text；扣分必须转成定位明确、可复核的最小修改指令。",
+          "evidence": [
+            "skills/china-story-evaluation/references/step-contracts.md::### E03",
+            "skills/china-story-evaluation/SKILL.md::`content.text[start:end] == span.text` 必须成立",
+            "utils/validate_evaluation.py::def validate_result("
+          ]
+        },
+        {
+          "step_id": "E04",
+          "name": "输出结构与状态",
+          "stage": "Part 3 / Output",
+          "required": true,
+          "status": "OK",
+          "reason": "",
+          "detail": {
+            "result_status": "REVISION_RECOMMENDED",
+            "overall_score": "null",
+            "human_review": "PENDING",
+            "return_to_part1": false
+          },
+          "contract": "保留 v2.1 顶层字段；overall_score 固定 null、human_review=PENDING、永不输出 APPROVED。",
+          "evidence": [
+            "skills/china-story-evaluation/references/step-contracts.md::### E04",
+            "skills/china-story-evaluation/SKILL.md::## 4. 输出结构与状态（兼容优先）",
+            "api/evaluation_part3.py::FORBIDDEN_STATUSES = frozenset({\"APPROVED\", \"PUBLISHED\"})"
+          ]
+        },
+        {
+          "step_id": "E05",
+          "name": "机器校验与校准留痕",
+          "stage": "Part 3 / Audit",
+          "required": true,
+          "status": "OK",
+          "reason": "",
+          "detail": {
+            "checks": {
+              "six_dimensions_unique": true,
+              "scores_in_range": true,
+              "spans_exact": true,
+              "content_sha256_recorded": true,
+              "status_combo_consistent": true
+            },
+            "spans_checked": 11,
+            "content_sha256": "868463f7660ab68e7e7b223ed4a302d15a8b7c9aa93cbbffc159baaf2fcaa6b4",
+            "backend_schema_check": "pending_backend"
+          },
+          "contract": "Schema + 确定性校验（六维唯一、分值、跨度、哈希、状态组合）由后端执行；未校准须标 UNCALIBRATED，不得伪造 confidence。",
+          "evidence": [
+            "skills/china-story-evaluation/references/step-contracts.md::### E05",
+            "skills/china-story-evaluation/SKILL.md::## 5. 公正性、稳定性与校准（实验要求）",
+            "utils/validate_evaluation.py::SCHEMA_PATH = PROJECT_ROOT / \"eval\" / \"contracts\" / \"evaluation-result-v6.1.schema.json\""
+          ]
+        }
+      ],
+      "verdict": "COMPLETE",
+      "not_run": [],
+      "first_blocked": null,
+      "first_failed": null,
+      "completed": [
+        "E00",
+        "E01",
+        "E02",
+        "E03",
+        "E04",
+        "E05"
+      ]
+    },
+    "judge_execution": {
+      "judge_called": true,
+      "judge": "chinastory_llm_evaluation_judge",
+      "model": "glm-5.2",
+      "prompt_version": "chinastory-eval-llm-v1-49d491e9aab3",
+      "is_test_double": false,
+      "provider": "openai",
+      "profile": "text_generation",
+      "model_calls": 2,
+      "part1_model_calls": 1,
+      "part3_model_calls": 1,
+      "real_model_calls": 2,
+      "mock_calls": 0,
+      "elapsed_seconds": 130.0736,
+      "prompt_chars": 44791,
+      "usage_metadata": {
+        "completion_tokens": 13405,
+        "prompt_tokens": 18873,
+        "total_tokens": 32278,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": null,
+          "reasoning_tokens": 10366,
+          "rejected_prediction_tokens": null,
+          "text_tokens": null
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cache_write_tokens": null,
+          "cached_tokens": 0,
+          "image_tokens": null,
+          "text_tokens": null
+        }
+      },
+      "finish_reason": "stop",
+      "diagnostic_id": "diag_e75c241481bd4c1280ea48e4d67a1998",
+      "skill_sha256": "49d491e9aab3dded1f216e8c66d965fbf9ad7a840db9b947e6254591bda2196b",
+      "skill_chars": 37711,
+      "skill_files": [
+        "skills/china-story-evaluation/SKILL.md",
+        "eval/CHINASTORY_CONTENT_QUALITY_RUBRIC_v2.1.md",
+        "skills/china-story-evaluation/references/rubric-usage.md",
+        "skills/china-story-evaluation/references/cross-cultural-review.md",
+        "skills/china-story-evaluation/references/genre-checks.md",
+        "skills/china-story-evaluation/references/input-contracts.md",
+        "skills/china-story-evaluation/references/output-contracts.md",
+        "skills/china-story-evaluation/references/revision-feedback.md",
+        "skills/china-story-evaluation/references/step-contracts.md"
+      ],
+      "rubric_version": "CHINASTORY_CONTENT_QUALITY_RUBRIC_v2.1",
+      "content_sha256": "868463f7660ab68e7e7b223ed4a302d15a8b7c9aa93cbbffc159baaf2fcaa6b4",
+      "reason": "",
+      "part1_judge": {
+        "phase": "part1_semantic_support",
+        "called": true,
+        "judge": "chinastory_part1_semantic_judge",
+        "model": "glm-5.2",
+        "status": "APPLIED",
+        "is_test_double": false,
+        "provider": "openai",
+        "profile": "text_generation",
+        "prompt_version": "",
+        "model_calls": 1,
+        "real_model_calls": 1,
+        "mock_calls": 0,
+        "diagnostic_id": "diag_bb28e84132334f85bd0129a3cc0752b4",
+        "error_code": "",
+        "elapsed_seconds": 13.572,
+        "prompt_chars": 5962,
+        "finish_reason": "stop",
+        "usage_metadata": {
+          "completion_tokens": 1024,
+          "prompt_tokens": 1573,
+          "total_tokens": 2597,
+          "completion_tokens_details": {
+            "accepted_prediction_tokens": null,
+            "audio_tokens": null,
+            "reasoning_tokens": 362,
+            "rejected_prediction_tokens": null,
+            "text_tokens": null
+          },
+          "prompt_tokens_details": {
+            "audio_tokens": null,
+            "cache_write_tokens": null,
+            "cached_tokens": 512,
+            "image_tokens": null,
+            "text_tokens": null
+          }
+        }
+      },
+      "part3_judge": {
+        "phase": "part3_rubric_judge",
+        "called": true,
+        "judge_called": true,
+        "judge": "chinastory_llm_evaluation_judge",
+        "model": "glm-5.2",
+        "prompt_version": "chinastory-eval-llm-v1-49d491e9aab3",
+        "is_test_double": false,
+        "provider": "openai",
+        "profile": "text_generation",
+        "model_calls": 1,
+        "real_model_calls": 1,
+        "mock_calls": 0,
+        "elapsed_seconds": 130.0736,
+        "prompt_chars": 44791,
+        "usage_metadata": {
+          "completion_tokens": 13405,
+          "prompt_tokens": 18873,
+          "total_tokens": 32278,
+          "completion_tokens_details": {
+            "accepted_prediction_tokens": null,
+            "audio_tokens": null,
+            "reasoning_tokens": 10366,
+            "rejected_prediction_tokens": null,
+            "text_tokens": null
+          },
+          "prompt_tokens_details": {
+            "audio_tokens": null,
+            "cache_write_tokens": null,
+            "cached_tokens": 0,
+            "image_tokens": null,
+            "text_tokens": null
+          }
+        },
+        "finish_reason": "stop",
+        "diagnostic_id": "diag_e75c241481bd4c1280ea48e4d67a1998",
+        "skill_sha256": "49d491e9aab3dded1f216e8c66d965fbf9ad7a840db9b947e6254591bda2196b",
+        "skill_chars": 37711,
+        "skill_files": [
+          "skills/china-story-evaluation/SKILL.md",
+          "eval/CHINASTORY_CONTENT_QUALITY_RUBRIC_v2.1.md",
+          "skills/china-story-evaluation/references/rubric-usage.md",
+          "skills/china-story-evaluation/references/cross-cultural-review.md",
+          "skills/china-story-evaluation/references/genre-checks.md",
+          "skills/china-story-evaluation/references/input-contracts.md",
+          "skills/china-story-evaluation/references/output-contracts.md",
+          "skills/china-story-evaluation/references/revision-feedback.md",
+          "skills/china-story-evaluation/references/step-contracts.md"
+        ],
+        "rubric_version": "CHINASTORY_CONTENT_QUALITY_RUBRIC_v2.1",
+        "content_sha256": "868463f7660ab68e7e7b223ed4a302d15a8b7c9aa93cbbffc159baaf2fcaa6b4",
+        "reason": ""
+      }
+    },
+    "trusted_context": {
+      "complete": true,
+      "missing_context": [],
+      "task_context": {
+        "topic": "Controlled S1-3B validation: Chinese tea culture and UNESCO intangible cultural heritage",
+        "goal": "Explain the verified facts clearly for an international audience",
+        "audience": "young overseas readers interested in Chinese culture",
+        "audience_knowledge": "limited",
+        "genre": "post",
+        "platform": "Instagram",
+        "language": "English",
+        "target_language": "English",
+        "format": "social_post",
+        "user_requirements": "Explain the verified facts clearly for an international audience",
+        "plan_revision": 1
+      },
+      "audience_profile": {
+        "description": "young overseas readers interested in Chinese culture",
+        "prior_knowledge": "limited"
+      },
+      "narrative_plan_present": true,
+      "master_version_id": "e8ab792c-1867-4db3-a1a0-47cd80c8dbb0",
+      "master_language": "zh-CN",
+      "master_content_sha256": "700058c53821f60a5b8640d434dc01bdd416ac43a55b410587e7573981336e5c",
+      "master_content_chars": 113,
+      "content_language": "English",
+      "content_role": "target"
+    }
+  },
+  "model_diagnostics": [
+    {
+      "task_id": "",
+      "content_version_id": "c6f130db-4a5b-45e9-8dc9-e45c91e5c9d6",
+      "content_sha256": "",
+      "judge": "chinastory_part1_semantic_judge",
+      "phase": "part1_semantic_support",
+      "provider": "openai",
+      "model": "glm-5.2",
+      "profile": "text_generation",
+      "prompt_chars": 5962,
+      "model_calls": 1,
+      "status": "ok",
+      "error_code": null,
+      "parse_error": null,
+      "elapsed_seconds": 13.572,
+      "answer_chars": 2460,
+      "finish_reason": "stop",
+      "usage_metadata": {
+        "completion_tokens": 1024,
+        "prompt_tokens": 1573,
+        "total_tokens": 2597,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": null,
+          "reasoning_tokens": 362,
+          "rejected_prediction_tokens": null,
+          "text_tokens": null
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cache_write_tokens": null,
+          "cached_tokens": 512,
+          "image_tokens": null,
+          "text_tokens": null
+        }
+      },
+      "response_type": "AIMessage",
+      "content_type": "str",
+      "answer_source": "string",
+      "reasoning_metadata_present": false,
+      "diagnostic_id": "diag_bb28e84132334f85bd0129a3cc0752b4",
+      "created_at": "2026-12-18T03:17:09.902351+00:00"
+    },
+    {
+      "evaluation_id": "36c0a393-b34b-46ac-9ac3-c5930994a02b",
+      "task_id": "s1-3b-scenario-b-controlled-tea-source",
+      "content_version_id": "c6f130db-4a5b-45e9-8dc9-e45c91e5c9d6",
+      "content_sha256": "868463f7660ab68e7e7b223ed4a302d15a8b7c9aa93cbbffc159baaf2fcaa6b4",
+      "rubric_version": "CHINASTORY_CONTENT_QUALITY_RUBRIC_v2.1",
+      "skill_sha256": "49d491e9aab3dded1f216e8c66d965fbf9ad7a840db9b947e6254591bda2196b",
+      "skill_chars": 37711,
+      "skill_files": [
+        "skills/china-story-evaluation/SKILL.md",
+        "eval/CHINASTORY_CONTENT_QUALITY_RUBRIC_v2.1.md",
+        "skills/china-story-evaluation/references/rubric-usage.md",
+        "skills/china-story-evaluation/references/cross-cultural-review.md",
+        "skills/china-story-evaluation/references/genre-checks.md",
+        "skills/china-story-evaluation/references/input-contracts.md",
+        "skills/china-story-evaluation/references/output-contracts.md",
+        "skills/china-story-evaluation/references/revision-feedback.md",
+        "skills/china-story-evaluation/references/step-contracts.md"
+      ],
+      "prompt_version": "chinastory-eval-llm-v1-49d491e9aab3",
+      "judge": "chinastory_llm_evaluation_judge",
+      "phase": "part3_rubric_judge",
+      "provider": "openai",
+      "model": "glm-5.2",
+      "profile": "text_generation",
+      "prompt_chars": 44791,
+      "model_calls": 1,
+      "status": "ok",
+      "error_code": null,
+      "parse_error": null,
+      "elapsed_seconds": 130.0736,
+      "answer_chars": 14234,
+      "finish_reason": "stop",
+      "usage_metadata": {
+        "completion_tokens": 13405,
+        "prompt_tokens": 18873,
+        "total_tokens": 32278,
+        "completion_tokens_details": {
+          "accepted_prediction_tokens": null,
+          "audio_tokens": null,
+          "reasoning_tokens": 10366,
+          "rejected_prediction_tokens": null,
+          "text_tokens": null
+        },
+        "prompt_tokens_details": {
+          "audio_tokens": null,
+          "cache_write_tokens": null,
+          "cached_tokens": 0,
+          "image_tokens": null,
+          "text_tokens": null
+        }
+      },
+      "response_type": "AIMessage",
+      "content_type": "str",
+      "answer_source": "string",
+      "reasoning_metadata_present": false,
+      "diagnostic_id": "diag_e75c241481bd4c1280ea48e4d67a1998",
+      "created_at": "2026-12-18T03:19:20.019591+00:00"
+    }
+  ],
+  "source_verification": {
+    "local_source_file": "D:\\dachuang\\S1-1A-worktree\\knowledge\\diplomacy\\story_kb_github\\by_category\\culture.json",
+    "local_source_file_sha256": "323af63fbfcbf9ba43cd898889133dfcba0376f11335fc58e2a0f4e0d3cdbc4c",
+    "entries": [
+      {
+        "entry_id": "culture-003",
+        "url": "https://ich.unesco.org/en/RL/traditional-tea-processing-techniques-and-associated-social-practices-in-china-01884",
+        "title": "Traditional tea processing techniques and associated social practices in China",
+        "source_type": "UNESCO",
+        "quote_en": "Tea is ubiquitous in the Chinese people's daily life and is served steeped or boiled in homes, workplaces, tea houses, restaurants and temples. It is an important part of socialization and of ceremonies such as weddings and sacrifices.",
+        "start": 2895,
+        "end": 3130,
+        "exact_substring_match": true,
+        "offset_basis": "Python Unicode codepoint offsets into local_source_file UTF-8 text"
+      },
+      {
+        "entry_id": "culture-004",
+        "url": "https://news.cgtn.com/news/2022-11-30/Chinese-tea-making-joins-UNESCO-list-1fnlKJ9kTsc/index.html",
+        "title": "Chinese tea making joins UNESCO list",
+        "source_type": "CGTN",
+        "quote_en": "Traditional tea processing techniques and their associated social practices in China were added to UNESCO's Representative List of the Intangible Cultural Heritage of Humanity... tea producers have developed six categories of tea: green, yellow, dark, white, oolong and black teas.",
+        "start": 3988,
+        "end": 4269,
+        "exact_substring_match": true,
+        "offset_basis": "Python Unicode codepoint offsets into local_source_file UTF-8 text"
+      }
+    ]
+  },
+  "skill_bundle": {
+    "skill_ids": [
+      "china_story_evaluation"
+    ],
+    "loaded_files": [
+      "skills/china-story-evaluation/SKILL.md",
+      "eval/CHINASTORY_CONTENT_QUALITY_RUBRIC_v2.1.md",
+      "skills/china-story-evaluation/references/rubric-usage.md",
+      "skills/china-story-evaluation/references/cross-cultural-review.md",
+      "skills/china-story-evaluation/references/genre-checks.md",
+      "skills/china-story-evaluation/references/input-contracts.md",
+      "skills/china-story-evaluation/references/output-contracts.md",
+      "skills/china-story-evaluation/references/revision-feedback.md",
+      "skills/china-story-evaluation/references/step-contracts.md"
+    ],
+    "chars": 37711,
+    "sha256": "49d491e9aab3dded1f216e8c66d965fbf9ad7a840db9b947e6254591bda2196b",
+    "rubric_version": "CHINASTORY_CONTENT_QUALITY_RUBRIC_v2.1",
+    "rubric_sha256": "b8db5398e599e748fe7de1dd36c2e7a3a67e28f1373710e5f3c62ede32be2510"
+  }
+}

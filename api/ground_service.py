@@ -10,14 +10,12 @@ Hard rules (P0-1 authorization):
   ``build_evidence_pack`` adapter is the only way rows become evidence.
 - User-provided materials keep ``source_type="用户上传"``; local KB rows keep
   ``source_type="本地库"``. The distinction is preserved verbatim; nothing
-  here claims any evidence has been fact-verified (that is Gate B's job and
-  stays NOT_EVALUATED).
+  here claims source truth. Gate A checks plan support only.
 - Deterministic: same inputs -> same ``evidence_pack_id`` (sha256 over the
   sorted canonical identities).
 - Exceptions are caught per stage and recorded on the outcome (with
   ``logger.exception``); they never fabricate a successful pack.
-- ``spans`` stays ``[]``: legacy retrieval has no char offsets, and empty
-  spans must not be presented as completed source-text grounding.
+- Preserve real excerpts when available. Never invent offsets.
 """
 from __future__ import annotations
 
@@ -107,7 +105,7 @@ def run_ground(
     if categories:
         try:
             local_rows = retrieve_statements(
-                categories, limit_per_cat=limit_per_cat, query=topic
+                categories, limit_per_cat=limit_per_cat, query=topic, require_topic_overlap=True
             )
         except Exception:  # noqa: BLE001
             logger.exception("retrieve_statements failed (topic=%r)", topic)

@@ -1,5 +1,7 @@
 """Run in repository root: pytest tests/test_story_workflow_v1.py -q"""
 import pytest
+from types import SimpleNamespace
+
 from fastapi.testclient import TestClient
 from fastapi import FastAPI
 
@@ -74,7 +76,7 @@ def test_one_joint_confirmation_and_persisted_fields():
     snap = s.snapshot(tid)
     assert snap["joint_confirmed"]
     assert snap["task"]["genre"] == "feature"
-    assert snap["workflow"]["gates"]["A"]["decided_by"] == "user"
+    assert snap["workflow"]["gates"]["B"]["decided_by"] == "user"
     with pytest.raises(WorkflowError):
         s.confirm(tid, JointConfirmation(audience="美国青年", genre="feature", language="English"))
 
@@ -85,7 +87,7 @@ def test_not_sufficient_denies_create_even_after_confirmation():
     s.confirm(tid, JointConfirmation(audience="美国青年", genre="feature", language="English"))
     with pytest.raises(WorkflowError) as exc:
         s.enter_create(tid)
-    assert exc.value.gate == "B"
+    assert exc.value.gate == "A"
     assert s.machine.get(tid).stage == "PLAN"
 
 
@@ -112,7 +114,7 @@ def test_sufficient_without_pack_is_rejected():
     s.save_plan(t, NarrativePlan(title="暂定"))
     with pytest.raises(WorkflowError) as exc:
         s.record_trusted_evidence_check(t, "SUFFICIENT")
-    assert exc.value.gate == "B"
+    assert exc.value.gate == "A"
 
 
 def test_plan_change_invalidates_confirmation_and_evidence():
@@ -121,8 +123,8 @@ def test_plan_change_invalidates_confirmation_and_evidence():
     s.record_trusted_evidence_check(t, "SUFFICIENT")
     s.confirm(t, JointConfirmation(audience="青年", genre="post", language="English"))
     s.save_plan(t, NarrativePlan(title="新版"))
-    assert "A" not in s.machine.get(t).gates
     assert "B" not in s.machine.get(t).gates
+    assert "A" not in s.machine.get(t).gates
     with pytest.raises(WorkflowError):
         s.enter_create(t)
 
@@ -150,7 +152,7 @@ def test_public_gate_b_cannot_forge_evidence():
     s = new_service()
     t = basic(s)
     with pytest.raises(WorkflowError):
-        s.machine.decide_gate(t, GateDecision(gate="B", decision="passed", decided_by="system"))
+        s.machine.decide_gate(t, GateDecision(gate="A", decision="passed", decided_by="system"))
 
 
 def test_duplicate_start_fails_no_reset():
@@ -203,14 +205,46 @@ def test_router_feedback_is_not_claimed_completed(monkeypatch):
     # in PLAN with a digest backed by the bound canonical store.
     assert service.machine.get(tid).stage == "PLAN"
     assert service.get(tid).ground.evidence_pack_id == _pack_id(service)
-    service.save_plan(tid, NarrativePlan(title="旧计划"))
-    r = client.post(f"/api/story-tasks/{tid}/feedback", json={"instruction":"人物优先"})
-    assert r.status_code == 200
-    data = r.json()["data"]
-    assert data["feedback_recorded"] is True
-    # P0-2: recording the feedback is not the same as revising the plan.
-    assert data["plan_revision"]["status"] == "FAILED"
-    assert data["plan_revision"]["code"] == "MODEL_UNAVAILABLE"
-    assert data["planner_update_pending"] is True
-    r = client.post(f"/api/story-tasks/{tid}/confirm", json={"audience":"青年","genre":"post","language":"English"})
+    # S1-4C: feedback is only legal for a REVIEWED plan, so drive the real
+    # candidate review with a planner double plus a deterministic SUFFICIENT
+    # assessment double (assessment itself: tests/test_s14c_plan_evidence.py).
+    from api import gate_b_service, plan_service as ps
+    pack = packs.all_packs()[0]
+    eid = pack.items[0].evidence_id
+
+    class _PlanModel:
+        def invoke(self, _messages):
+            import json as _json
+            return SimpleNamespace(content=_json.dumps({"directions": [{
+                "title": "旧计划", "angle": "传承人物",
+                "central_message": "苏绣以精细雅洁著称",
+                "sections": [{"title": "工艺", "purpose": "介绍",
+                              "evidence_ids": [eid]}]}]}, ensure_ascii=False))
+
+    monkeypatch.setattr(ps, "_default_model", lambda: _PlanModel())
+    monkeypatch.setattr(gate_b_service, "assess_candidate",
+                        lambda task, plan, pack_, **kw: ("SUFFICIENT", "模拟：证据充分", [], []))
+    r = client.post(f"/api/story-tasks/{tid}/plan/generate",
+                    json={"audience": "青年", "genre": "post", "language": "English",
+                          "expected_plan_revision": 0})
+    assert r.status_code == 200, r.text
+    cid = r.json()["data"]["candidates"][0]["candidate_id"]
+    r = client.post(f"/api/story-tasks/{tid}/plan", json={"candidate_id": cid})
+    assert r.status_code == 200, r.text
+    revision = r.json()["data"]["workflow"]["plan_revision"]
+
+    r = client.post(f"/api/story-tasks/{tid}/feedback",
+                    json={"instruction": "人物优先", "expected_plan_revision": revision})
+    # S1-4C: the failed revision is an HTTP error with a fixed first-party text.
+    assert r.status_code == 503
+    assert r.json()["detail"]["code"] == "MODEL_UNAVAILABLE"
+    snap = client.get(f"/api/story-tasks/{tid}").json()["data"]
+    # recording the feedback is not the same as revising the plan
+    assert snap["feedback"] == ["人物优先"]
+    assert snap["plan"] is None
+    assert snap["plan_update_pending"] is True
+    assert snap["joint_confirmed"] is False
+    r = client.post(f"/api/story-tasks/{tid}/confirm",
+                    json={"audience": "青年", "genre": "post", "language": "English",
+                          "expected_plan_revision": revision + 1})
     assert r.status_code == 409

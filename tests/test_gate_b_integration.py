@@ -77,7 +77,7 @@ def _default_sections(pack):
 
 def _prepare(store, pack, *, sections=None, planning_status="DRAFT",
              evidence_gaps=None):
-    """Create a task that satisfies every Gate B precondition (Gate A included)."""
+    """Create a task that satisfies the Gate A preconditions and the Gate B joint confirmation."""
     tid = store.start(SUZHOU, "已提交资料").task.task_id
     store.attach_ground(tid, GroundDigest(
         evidence_pack_id=pack.evidence_pack_id,
@@ -213,13 +213,13 @@ def test_a1_supported_plan_passes_gate_b():
     assert _state(store, tid).evidence_status == "SUFFICIENT"
 
 
-def test_a2_gate_b_is_decided_by_the_system_not_the_model():
+def test_a2_gate_a_is_decided_by_the_system_not_the_model():
     store, pack = _store()
     tid = _prepare(store, pack)
     out = gate_b.run_gate_b_check(
         tid, judge=_judge_for(store, tid, pack), session_store=store)
 
-    gate = _state(store, tid).gates["B"]
+    gate = _state(store, tid).gates["A"]
     assert gate.decided_by == "system"
     assert gate.decision == "passed"
     assert out["gate_b_passed"] is True
@@ -246,7 +246,7 @@ def test_a4_create_allowed_only_after_gate_a_and_gate_b():
     tid = _prepare(store, pack)
     with pytest.raises(WorkflowError) as exc:
         store.enter_create(tid)
-    assert exc.value.gate == "B"  # Gate A ok, Gate B still missing
+    assert exc.value.gate == "A"  # Gate B (joint) is in place, Gate A (evidence) is missing
 
     gate_b.run_gate_b_check(
         tid, judge=_judge_for(store, tid, pack), session_store=store)
@@ -287,7 +287,7 @@ def test_b6_section_without_evidence_is_missing_critical_without_model_call():
     assert "未调用模型" in out["sections"][1]["reason"]
     state = _state(store, tid)
     assert state.evidence_status == "MISSING_CRITICAL"
-    assert "B" not in state.gates
+    assert "A" not in state.gates
 
 
 def test_b7_unknown_evidence_id_is_rejected_before_the_model():
@@ -306,7 +306,7 @@ def test_b7_unknown_evidence_id_is_rejected_before_the_model():
     assert judge.calls == 0
     state = _state(store, tid)
     assert state.evidence_status == "NOT_EVALUATED"
-    assert "B" not in state.gates
+    assert "A" not in state.gates
 
 
 def test_b8_unsupported_central_message_is_partial():
@@ -321,7 +321,7 @@ def test_b8_unsupported_central_message_is_partial():
 
     assert out["evidence_status"] == "PARTIAL"
     assert out["gate_b_passed"] is False
-    assert "B" not in _state(store, tid).gates
+    assert "A" not in _state(store, tid).gates
 
 
 def test_b9_contradicted_section_is_conflict():
@@ -337,7 +337,7 @@ def test_b9_contradicted_section_is_conflict():
 
     assert out["evidence_status"] == "CONFLICT"
     assert out["sections"][1]["support_type"] == "CONTRADICTED"
-    assert "B" not in _state(store, tid).gates
+    assert "A" not in _state(store, tid).gates
 
 
 def test_b10_critical_gap_blocks_create():
@@ -352,7 +352,7 @@ def test_b10_critical_gap_blocks_create():
 
     assert out["evidence_status"] == "MISSING_CRITICAL"
     assert out["central_message"]["critical_gap"] is True
-    assert "B" not in _state(store, tid).gates
+    assert "A" not in _state(store, tid).gates
 
 
 def test_b11_non_blocking_extension_gap_does_not_block_alone():
@@ -396,7 +396,7 @@ def test_c12_model_unavailable_does_not_write_a_status(monkeypatch):
     assert exc.value.status_code == 503
     assert "APIKEY" not in str(exc.value)  # no env/credential detail echoed
     assert _state(store, tid).evidence_status == "NOT_EVALUATED"
-    assert "B" not in _state(store, tid).gates
+    assert "A" not in _state(store, tid).gates
 
 
 def test_c13_model_call_failure_does_not_write_a_status():
@@ -517,10 +517,10 @@ def test_d19_plan_replaced_during_evaluation_is_stale_plan():
     state = _state(store, tid)
     assert state.plan_revision == 2
     assert state.evidence_status == "NOT_EVALUATED"  # old verdict never landed
-    assert "B" not in state.gates
+    assert "A" not in state.gates
 
 
-def test_d20_passed_gate_b_is_invalidated_by_a_plan_change():
+def test_d20_passed_gate_a_is_invalidated_by_a_plan_change():
     store, pack = _store()
     tid = _prepare(store, pack)
     gate_b.run_gate_b_check(
@@ -535,7 +535,7 @@ def test_d20_passed_gate_b_is_invalidated_by_a_plan_change():
     state = _state(store, tid)
     assert state.evidence_status == "NOT_EVALUATED"
     assert state.evidence_checked_revision == -1
-    assert "B" not in state.gates
+    assert "A" not in state.gates
     with pytest.raises(WorkflowError) as exc:
         store.enter_create(tid)
     # a new Plan invalidates Gate A too, so the create gate reports whichever
@@ -655,7 +655,7 @@ def test_e25_live_switch_off_by_default_never_builds_a_model(monkeypatch):
     assert _state(store, tid).evidence_status == "NOT_EVALUATED"
 
 
-def test_e26_no_public_gate_b_write_surface(monkeypatch):
+def test_e26_no_public_gate_write_surface(monkeypatch):
     store, pack = _store()
     tid = _prepare(store, pack)
     client = _client(monkeypatch, store)
@@ -670,18 +670,20 @@ def test_e26_no_public_gate_b_write_surface(monkeypatch):
     js = (Path(__file__).resolve().parents[1] / "frontend/js/workbench" /
           "story-api.js").read_text(encoding="utf-8")
     assert "evidence_status" not in js and "/api/workflow" not in js
-    assert '"/gate"' not in js  # no gate-write surface; the trigger-only path is /gate-b/check
-    assert js.count('"/gate-b/check"') == 1
+    assert '"/gate"' not in js  # no gate-write surface; the trigger-only path is /gate-a/check
+    assert js.count('"/gate-a/check"') == 1
+    assert '"/gate-b/check"' not in js  # the v1 evidence trigger must not survive in the v2 client
 
 
-def test_e27_enter_create_stays_blocked_without_current_gate_b(monkeypatch):
+def test_e27_enter_create_stays_blocked_without_current_gate_a(monkeypatch):
     store, pack = _store()
     tid = _prepare(store, pack)
     client = _client(monkeypatch, store)
 
     r = client.post(f"/api/story-tasks/{tid}/enter-create")
     assert r.status_code == 409
-    assert r.json()["detail"]["gate"] == "B"
+    # Gate B (joint confirmation) is in place; Gate A (evidence) is what blocks here
+    assert r.json()["detail"]["gate"] == "A"
 
     gate_b.run_gate_b_check(
         tid, judge=_judge_for(store, tid, pack), session_store=store)
@@ -691,7 +693,8 @@ def test_e27_enter_create_stays_blocked_without_current_gate_b(monkeypatch):
                                evidence_ids=[pack.items[0].evidence_id])]))
     r = client.post(f"/api/story-tasks/{tid}/enter-create")
     assert r.status_code == 409
-    # after a Plan change Gate A is invalidated as well; the 409 must persist
+    # a Plan change invalidates both the Gate A verdict and the Gate B
+    # confirmation; the 409 must persist whichever prerequisite is reported
     assert r.json()["detail"]["gate"] in {"A", "B"}
     assert _state(store, tid).stage == "PLAN"
 
@@ -721,11 +724,11 @@ def test_f28_non_string_support_type_is_model_output_invalid(bad_support_type):
     assert exc.value.code == "MODEL_OUTPUT_INVALID"
     assert exc.value.status_code == 503
     assert _state(store, tid).evidence_status == "NOT_EVALUATED"
-    assert "B" not in _state(store, tid).gates  # no passed verdict leaked
+    assert "A" not in _state(store, tid).gates  # no passed verdict leaked
 
 
 def test_f29_second_concurrent_request_is_rejected_before_the_model():
-    """A second Gate B request while one is in flight must cost zero model calls."""
+    """A second Gate A evidence request while one is in flight must cost zero model calls."""
     import threading
 
     store, pack = _store()
@@ -809,14 +812,18 @@ def test_f31_invalid_json_also_releases_the_reservation():
 
 
 def test_f32_live_disabled_failure_does_not_leave_a_reservation(monkeypatch):
-    """GATE_B_LIVE_DISABLED must release the reservation; a judge still works."""
+    """GATE_A_LIVE_DISABLED (v2 vocabulary) must release the reservation; a judge still works.
+
+    The legacy HTTP route /gate-b/check maps this code back to GATE_B_LIVE_DISABLED
+    for v1 consumers; the service layer itself speaks v2.
+    """
     monkeypatch.delenv(gate_b.GATE_B_LIVE_ENV, raising=False)  # live stays OFF
     store, pack = _store()
     tid = _prepare(store, pack)
 
     with pytest.raises(gate_b.GateBServiceError) as exc:
         gate_b.run_gate_b_check(tid, session_store=store)  # no judge injected
-    assert exc.value.code == "GATE_B_LIVE_DISABLED"
+    assert exc.value.code == "GATE_A_LIVE_DISABLED"
     assert exc.value.status_code == 503
     assert _state(store, tid).evidence_status == "NOT_EVALUATED"
 

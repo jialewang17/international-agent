@@ -18,12 +18,13 @@
 - canonical schema construction
 
 本 Adapter **不**负责：Claim extraction、LLM、事实判断、evidence ranking、
-retrieval、KG、Graph RAG、Gate B、generation、evaluation、revision、Gate C。
+retrieval、KG、Graph RAG、Gate A（证据充分性）、generation、evaluation、revision、Gate C。
 
 设计约束（与仓库约定一致）：
 - 不新增 / 不修改任何 schema；``status`` 沿用 canonical 既有默认语义；
-- legacy retrieval 没有 start/end offset，故 ``spans`` 一律为 ``[]``，
-  **不伪造 EvidenceSpan**；
+- legacy retrieval 若有原始引语（如 KB 条目的 ``quote_en``/``quote_cn``），
+  原样映射为 offset-less EvidenceSpan（``start/end=None``）；没有引语时
+  ``spans`` 保持 ``[]``，**不伪造 EvidenceSpan，也不把 statement 摘要冒充原文**；
 - ``source`` 若为 HTTP(S) URL，原样保留；若为内部 locator（如
   ``user_paste:<title>``），同样原样保留，**不伪装成 URL**。
 """
@@ -33,7 +34,7 @@ from __future__ import annotations
 import hashlib
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-from api.schemas import EvidenceItem, EvidencePack, Source
+from api.schemas import EvidenceItem, EvidencePack, EvidenceSpan, Source
 
 __all__ = [
     "EvidenceAdapterError",
@@ -157,6 +158,33 @@ def _extract_row(raw: Any, index: int) -> Tuple[str, str, str]:
     return statement, source, category
 
 
+def _extract_spans(raw: Mapping[str, Any], source_id: str) -> List[EvidenceSpan]:
+    """Map original excerpts that already exist in the retrieval row.
+
+    The local KB carries ``quote_en``/``quote_cn`` original passages but no
+    source offsets. Keep them verbatim as offset-less spans. A row without an
+    original excerpt stays ``[]``: the canonical ``statement`` is a summary
+    and must never be promoted to an original quote.
+    """
+    spans: List[EvidenceSpan] = []
+    seen: set = set()
+    for index, field in enumerate(("quote_en", "quote_cn")):
+        text = _normalize_text(raw.get(field))
+        if not text or text in seen:
+            continue
+        seen.add(text)
+        spans.append(
+            EvidenceSpan(
+                span_id="span_" + canonical_digest(source_id, text),
+                source_id=source_id,
+                text=text,
+                start=None,
+                end=None,
+            )
+        )
+    return spans
+
+
 def _source_type_for(raw: Mapping[str, Any]) -> str:
     """Preserve an existing Core ``source_type``; never invent one."""
     value = _normalize_text(raw.get("source_type"))
@@ -242,7 +270,7 @@ def build_evidence_pack(rows: Sequence[Mapping[str, Any]], **_: Any) -> Evidence
                 evidence_id=evidence_id,
                 source_id=source_id,
                 statement=statement,
-                spans=[],  # no offsets in legacy retrieval -> never fabricate
+                spans=_extract_spans(raw, source_id),
                 category=category,
             )
         )

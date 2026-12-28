@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from hashlib import sha256
-from typing import Any, Dict, List, Optional, Protocol, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Protocol, Sequence, Tuple
 from uuid import uuid4
 
 from api.rubric_loader import (
@@ -34,6 +34,7 @@ from api.schemas import (
     EvaluationIssue,
     EvaluationResult,
     RevisionSuggestion,
+    SuggestionLocation,
 )
 from utils import step_audit as sa
 from utils.step_audit import StepAudit
@@ -107,6 +108,12 @@ class JudgeOutput:
     #: ``return_to_part1``). Routing is driven by this flag alone; the wording of
     #: any rationale/problem text must never influence it.
     return_to_part1: bool = False
+    #: Optional sanitized execution metadata supplied by a concrete judge
+    #: (provider/model/prompt/usage/diagnostic id). Never part of the output
+    #: schema; callers may persist it as a sidecar.
+    execution_metadata: Optional[Dict[str, Any]] = None
+    #: Explicit, validated limitations from the judge payload.
+    limitations: List[str] = None  # type: ignore[assignment]
 
 
 class ChinaStoryJudge(Protocol):
@@ -287,7 +294,7 @@ def evaluate_part3_with_audit(
     )
 
     try:
-        issues, suggestions = _collect_issues(raw, rubric)
+        issues, suggestions = _collect_issues(raw, rubric, content)
     except Part3Error as exc:
         audit.failed("E03", str(exc))
         exc.step_audit = audit.finish()  # type: ignore[attr-defined]
@@ -339,6 +346,7 @@ def evaluate_part3_with_audit(
         revision_suggestions=suggestions,
         overall_score=None,  # rubric §5.2: no default aggregation
         return_to_part1=returns_to_part1,
+        limitations=list(raw.limitations or []),
         human_review="PENDING",
         audit=metadata,
     )
@@ -412,6 +420,56 @@ def deterministic_checks(result: EvaluationResult, content: str) -> Dict[str, An
     }
 
 
+def validate_runtime_evaluation(result: EvaluationResult, content: str) -> List[str]:
+    """Runtime contract checks for the backend Pydantic model.
+
+    This deliberately does NOT use ``eval/contracts/evaluation-result-v6.1.schema.json``:
+    that offline mirror has different field names and must not reject legacy
+    backend objects. Errors are returned for the caller to fail closed.
+    """
+    errors: List[str] = []
+    if result.overall_score is not None:
+        errors.append("overall_score must be null")
+    if result.human_review != "PENDING":
+        errors.append("human_review must be PENDING")
+    if result.status in FORBIDDEN_STATUSES:
+        errors.append(f"forbidden status: {result.status}")
+    if result.limitations is None or any(not isinstance(x, str) for x in result.limitations):
+        errors.append("limitations must be a list of strings")
+
+    dims = list(result.dimensions or [])
+    ids = [d.dimension_id for d in dims]
+    if ids and (len(ids) != len(set(ids)) or set(ids) != set(CANONICAL_DIMENSION_IDS)):
+        errors.append("dimensions must be exactly the six canonical IDs when present")
+    for dim in dims:
+        if isinstance(dim.score, bool) or not isinstance(dim.score, int) or not MIN_SCORE <= dim.score <= MAX_SCORE:
+            errors.append(f"{dim.dimension_id}: score outside 1-5 integer range")
+    for item in list(dims) + list(result.priority_issues or []):
+        for span in getattr(item, "evidence_spans", None) or []:
+            start, end = getattr(span, "start", None), getattr(span, "end", None)
+            if start is None or end is None:
+                continue
+            if not isinstance(start, int) or not isinstance(end, int):
+                errors.append("span offsets must be integers")
+            elif content[start:end] != getattr(span, "text", ""):
+                errors.append("span does not match content")
+    for index, suggestion in enumerate(result.revision_suggestions or []):
+        if suggestion.location is not None:
+            try:
+                _validate_location(
+                    suggestion.location.model_dump(),
+                    content,
+                    f"revision_suggestions[{index}]",
+                )
+            except Part3Error as exc:
+                errors.append(str(exc))
+        if suggestion.requires_fact_recheck is not None and not isinstance(
+            suggestion.requires_fact_recheck, bool
+        ):
+            errors.append(f"revision_suggestions[{index}].requires_fact_recheck must be boolean")
+    return errors
+
+
 def deterministic_content_hash(content: str) -> str:
     """正文 SHA-256（供审计与后端校验对齐）。"""
     return sha256((content or "").encode("utf-8")).hexdigest()
@@ -464,15 +522,16 @@ def _validate_dimensions(raw: JudgeOutput, rubric: Rubric) -> List[DimensionResu
             )
 
         confidence = item.confidence
-        if isinstance(confidence, bool) or not isinstance(confidence, (int, float)):
-            raise Part3Error(f"{dimension_id}: confidence must be numeric, got {confidence!r}")
-        if not 0.0 <= float(confidence) <= 1.0:
-            raise Part3Error(f"{dimension_id}: confidence {confidence} outside 0.0-1.0")
+        if confidence is not None:
+            if isinstance(confidence, bool) or not isinstance(confidence, (int, float)):
+                raise Part3Error(f"{dimension_id}: confidence must be numeric or null, got {confidence!r}")
+            if not 0.0 <= float(confidence) <= 1.0:
+                raise Part3Error(f"{dimension_id}: confidence {confidence} outside 0.0-1.0")
 
         seen[dimension_id] = DimensionResult(
             dimension_id=dimension_id,
             score=int(score),
-            confidence=float(confidence),
+            confidence=None if confidence is None else float(confidence),
             rationale=str(item.rationale or ""),
             evidence_spans=_normalize_spans(item.evidence_spans),
             problems=[str(p) for p in (item.problems or [])],
@@ -509,6 +568,29 @@ def _normalize_spans(spans: Any) -> List[Any]:
     return normalized
 
 
+def _validate_location(location: Any, content: str, label: str) -> Dict[str, Any]:
+    """Validate an advisory revision-suggestion location against the exact text."""
+    if not isinstance(location, Mapping):
+        raise Part3Error(f"{label}.location must be an object")
+    text = location.get("text")
+    start = location.get("start")
+    end = location.get("end")
+    if not isinstance(text, str) or not text:
+        raise Part3Error(f"{label}.location.text must be a non-empty string")
+    if (
+        isinstance(start, bool)
+        or not isinstance(start, int)
+        or isinstance(end, bool)
+        or not isinstance(end, int)
+    ):
+        raise Part3Error(f"{label}.location needs integer start/end")
+    if start < 0 or end <= start or end > len(content):
+        raise Part3Error(f"{label}.location has invalid range")
+    if content[start:end] != text:
+        raise Part3Error(f"{label}.location does not match content[{start}:{end}]")
+    return {"text": text, "start": start, "end": end}
+
+
 def _valid_target(target: str, *, field: str) -> None:
     """A target must be a canonical dimension id or an allowed system target."""
     if target in SYSTEM_TARGETS or target in CANONICAL_DIMENSION_IDS:
@@ -516,7 +598,7 @@ def _valid_target(target: str, *, field: str) -> None:
     raise Part3Error(f"{field}: unknown dimension target: {target!r}")
 
 
-def _collect_issues(raw: JudgeOutput, rubric: Rubric):
+def _collect_issues(raw: JudgeOutput, rubric: Rubric, content: str = ""):
     issues: List[EvaluationIssue] = []
     suggestions: List[RevisionSuggestion] = []
 
@@ -575,12 +657,41 @@ def _collect_issues(raw: JudgeOutput, rubric: Rubric):
         if target:
             _valid_target(target, field=f"revision suggestion {index + 1}")
 
+        def _optional_str(field: str) -> str:
+            value = item.get(field, "")
+            if value is None:
+                return ""
+            if not isinstance(value, str):
+                raise Part3Error(f"revision suggestion {index + 1}.{field} must be a string")
+            return value.strip()
+
+        severity = _optional_str("severity").lower()
+        if severity not in {"", "high", "medium", "low"}:
+            raise Part3Error(f"revision suggestion {index + 1}.severity is invalid")
+        requires_recheck = item.get("requires_fact_recheck", None)
+        if requires_recheck is not None and not isinstance(requires_recheck, bool):
+            raise Part3Error(
+                f"revision suggestion {index + 1}.requires_fact_recheck must be boolean or absent"
+            )
+        location = None
+        if item.get("location") is not None:
+            normalized_location = _validate_location(
+                item["location"], content, f"revision suggestion {index + 1}"
+            )
+            location = SuggestionLocation(**normalized_location)
+
         suggestions.append(
             RevisionSuggestion(
                 target_dimension=target,
                 problem=str(item.get("problem", "")),
                 instruction=instruction,
                 preserve=[str(p) for p in (item.get("preserve") or [])],
+                issue_id=_optional_str("issue_id"),
+                severity=severity,
+                location=location,
+                expected_check=_optional_str("expected_check"),
+                requires_fact_recheck=requires_recheck,
+                source=_optional_str("source"),
             )
         )
 

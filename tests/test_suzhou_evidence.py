@@ -148,12 +148,23 @@ def test_retrieved_suzhou_rows_use_a_whitelisted_source():
         assert row["source"] in ALLOWED_SOURCES, row["statement"][:40]
 
 
-def test_raw_retrieval_rows_expose_only_the_normalized_field_set():
-    """``retrieve_statements`` emits exactly these four fields (``source_type``
-    is added later by ``merge_evidence``)."""
+def test_raw_retrieval_rows_expose_normalized_fields_and_original_excerpts():
+    """``retrieve_statements`` keeps original excerpts when the KB has them.
+
+    ``source_type`` is added later by ``merge_evidence``. ``quote_en`` /
+    ``quote_cn`` are only present when the KB entry actually carries an
+    original passage; they must be passed through so the adapter can build
+    offset-less EvidenceSpans instead of losing the source text.
+    """
     rows = retrieve_statements(["culture"], limit_per_cat=6, query="苏绣")
+    required = {"category", "statement", "source", "retrieval"}
+    optional = {"quote_en", "quote_cn"}
+    assert rows
     for row in rows:
-        assert set(row.keys()) == {"category", "statement", "source", "retrieval"}
+        assert required <= set(row.keys())
+        assert set(row.keys()) <= required | optional
+        for field in optional & set(row.keys()):
+            assert isinstance(row[field], str) and row[field].strip()
 
 
 def test_retrieval_is_labelled_as_category_hit():

@@ -12,8 +12,8 @@ Covers:
 - no usable evidence -> no fabricated plan (PLAN_CONTEXT_INVALID);
 - model unavailable / call failed / bad output -> explicit typed failures;
 - feedback with a working model produces a real new version;
-- after feedback (failed or succeeded) Gate A cannot confirm a stale plan;
-- Gate B stays NOT_EVALUATED; no new frontend gate-write surface;
+- after feedback (failed or succeeded) Gate B cannot confirm a stale plan;
+- Gate A is recorded on selection; no new frontend gate-write surface;
 - DEMO stays isolated (demo code path unchanged, zero-fetch contract intact).
 """
 import json
@@ -170,9 +170,10 @@ def test_model_output_errors_are_explicit():
         plan_service.generate_plan_candidates(
             _task(), ground, pack, model=_FakePlanModel("抱歉，我无法输出 JSON。"))
     assert exc.value.code == "MODEL_OUTPUT_INVALID"
-    # wrong direction count
+    # wrong direction count (S1-4C: MIN_DIRECTIONS is 1 — a single direction is
+    # now legal, an EMPTY list is the invalid shape)
     payload = json.loads(_three_directions_output())
-    payload["directions"] = payload["directions"][:1]
+    payload["directions"] = []
     with pytest.raises(plan_service.PlanServiceError) as exc:
         plan_service.generate_plan_candidates(
             _task(), ground, pack,
@@ -279,11 +280,33 @@ def _fresh_client(monkeypatch, model_text=None, fake_model=None):
     return TestClient(app), store, packs
 
 
+SETTINGS = {"audience": "青年", "genre": "post", "language": "English"}
+
+
+def _stub_sufficient_assessment(monkeypatch):
+    """TEST DOUBLE for ORDERING only.
+
+    S1-4C moves the evidence check in front of the user-visible candidate list,
+    so every candidate the router keeps is already assessed. Real assessment
+    behaviour is covered by tests/test_s14c_plan_evidence.py; here we
+    only need a deterministic SUFFICIENT verdict.
+    """
+    from api import gate_b_service
+
+    monkeypatch.setattr(
+        gate_b_service,
+        "assess_candidate",
+        lambda task, plan, pack, **kw: ("SUFFICIENT", "模拟：证据充分", [], []),
+    )
+
+
 def test_router_generate_and_save_and_gates(monkeypatch):
+    _stub_sufficient_assessment(monkeypatch)
     client, store, packs = _fresh_client(monkeypatch, model_text=_three_directions_output())
     tid = client.post("/api/story-tasks", json={"topic": SUZHOU}).json()["data"]["task"]["task_id"]
 
-    r = client.post(f"/api/story-tasks/{tid}/plan/generate")
+    r = client.post(f"/api/story-tasks/{tid}/plan/generate",
+                    json=dict(SETTINGS, expected_plan_revision=0))
     assert r.status_code == 200
     data = r.json()["data"]
     assert len(data["candidates"]) == 3
@@ -291,28 +314,38 @@ def test_router_generate_and_save_and_gates(monkeypatch):
     valid = {i.evidence_id for i in packs.get(data["evidence_pack_id"]).items}
     for cand in data["candidates"]:
         assert cand["plan"]["version"] == 0  # draft: no version yet
+        assert cand["evidence_status"] == "SUFFICIENT"
+        assert cand["fact_verification_status"] == "NOT_VERIFIED"
         for s in cand["plan"]["sections"]:
             assert all(eid in valid for eid in s["evidence_ids"])
 
-    # saving the first candidate assigns the REAL version via the workflow
-    chosen = data["candidates"][0]["plan"]
-    r = client.post(f"/api/story-tasks/{tid}/plan", json=chosen)
+    # Choosing a candidate is the only way to save a plan; the server assigns
+    # the REAL version and binds the reviewed verdict of that revision.
+    chosen = data["candidates"][0]
+    r = client.post(f"/api/story-tasks/{tid}/plan",
+                    json={"candidate_id": chosen["candidate_id"]})
     assert r.status_code == 200
     snap = r.json()["data"]
     assert snap["plan"]["version"] == 1
-    assert snap["plan"]["title"] == chosen["title"]
+    assert snap["plan"]["title"] == chosen["plan"]["title"]
 
-    # Gate B untouched
-    assert snap["workflow"]["evidence_status"] == "NOT_EVALUATED"
+    # S1-4C: the evidence verdict is recorded at SELECTION time (Gate A moved
+    # in front of the user), always decided by the system, never by the client.
+    assert snap["workflow"]["evidence_status"] == "SUFFICIENT"
+    assert snap["workflow"]["gates"]["A"]["decided_by"] == "system"
+    assert snap["workflow"]["evidence_checked_revision"] == 1
+    assert snap["workflow"]["evidence_checked_pack_id"] == snap["ground"]["evidence_pack_id"]
     assert "B" not in snap["workflow"]["gates"]
 
-    # Gate A can confirm the saved plan, but Create still blocked without Gate B
+    # Gate B then confirms the reviewed plan, and Create is unlocked only by
+    # the pair (A approved + trusted B for this revision).
     r = client.post(f"/api/story-tasks/{tid}/confirm",
-                    json={"audience": "青年", "genre": "post", "language": "English"})
+                    json=dict(SETTINGS, expected_plan_revision=1))
     assert r.status_code == 200
-    r = client.post(f"/api/story-tasks/{tid}/enter-create")
-    assert r.status_code == 409
-    assert r.json()["detail"]["gate"] == "B"
+    r = client.post(f"/api/story-tasks/{tid}/enter-create",
+                    json={"expected_plan_revision": snap["workflow"]["plan_revision"]})
+    assert r.status_code == 200, r.text
+    assert r.json()["data"]["workflow"]["stage"] == "CREATE"
 
 
 def test_router_generate_without_model_is_explicit_503(monkeypatch):
@@ -322,20 +355,25 @@ def test_router_generate_without_model_is_explicit_503(monkeypatch):
     def _no_model():
         raise plan_service.PlanServiceError("MODEL_UNAVAILABLE", "no credentials")
     monkeypatch.setattr(plan_service, "_default_model", _no_model)
-    r = client.post(f"/api/story-tasks/{tid}/plan/generate")
+    r = client.post(f"/api/story-tasks/{tid}/plan/generate",
+                    json=dict(SETTINGS, expected_plan_revision=0))
     assert r.status_code == 503
     detail = r.json()["detail"]
     assert detail["code"] == "MODEL_UNAVAILABLE"
 
 
 def test_router_feedback_success_produces_new_version(monkeypatch):
+    _stub_sufficient_assessment(monkeypatch)
     client, store, packs = _fresh_client(monkeypatch, model_text=_three_directions_output())
     tid = client.post("/api/story-tasks", json={"topic": SUZHOU}).json()["data"]["task"]["task_id"]
-    client.post(f"/api/story-tasks/{tid}/plan/generate")
-    client.post(f"/api/story-tasks/{tid}/plan",
-                json={"title": "v1 方案", "central_message": "m",
-                      "sections": [{"title": "s1", "evidence_ids": [
-                          i.evidence_id for i in packs.all_packs()[0].items][:1]}]})
+    # reviewed baseline (version 1 + recorded evidence verdict): feedback is only
+    # meaningful for a plan that already passed the candidate review.
+    r = client.post(f"/api/story-tasks/{tid}/plan/generate",
+                    json=dict(SETTINGS, expected_plan_revision=0))
+    assert r.status_code == 200, r.text
+    cid = r.json()["data"]["candidates"][0]["candidate_id"]
+    assert client.post(f"/api/story-tasks/{tid}/plan",
+                       json={"candidate_id": cid}).status_code == 200
 
     def _fake_revise(task, prior_plan, instruction, ground, pack, **kw):
         return NarrativePlan(
@@ -346,7 +384,8 @@ def test_router_feedback_success_produces_new_version(monkeypatch):
 
     monkeypatch.setattr(sr.plan_service, "revise_plan", _fake_revise)
     r = client.post(f"/api/story-tasks/{tid}/feedback",
-                    json={"instruction": "更突出年轻传承人"})
+                    json={"instruction": "更突出年轻传承人",
+                          "expected_plan_revision": 1})
     assert r.status_code == 200
     data = r.json()["data"]
     assert data["feedback_recorded"] is True
@@ -357,36 +396,54 @@ def test_router_feedback_success_produces_new_version(monkeypatch):
     assert data["task"]["plan"]["version"] == data["plan_revision"]["plan_version"]
     assert data["task"]["plan"]["title"] == "修订版：突出年轻传承人"
 
-    # the OLD plan is gone from the session; Gate A only sees the new one
+    # the revised plan was re-reviewed and re-bound to a trusted verdict
     snap = client.get(f"/api/story-tasks/{tid}").json()["data"]
     assert snap["plan"]["version"] == data["plan_revision"]["plan_version"]
+    assert snap["workflow"]["evidence_status"] == "SUFFICIENT"
+    assert snap["workflow"]["evidence_checked_revision"] == snap["workflow"]["plan_revision"]
     # stale-plan confirmation is impossible: joint confirmation was reset
     assert snap["joint_confirmed"] is False
 
 
 def test_router_feedback_failure_blocks_gate_a_on_stale_plan(monkeypatch):
+    _stub_sufficient_assessment(monkeypatch)
     client, _store, _packs = _fresh_client(monkeypatch, model_text=_three_directions_output())
     tid = client.post("/api/story-tasks", json={"topic": SUZHOU}).json()["data"]["task"]["task_id"]
-    client.post(f"/api/story-tasks/{tid}/plan/generate")
-    r = client.post(f"/api/story-tasks/{tid}/plan",
-                    json={"title": "v1 方案", "central_message": "m",
-                          "sections": [{"title": "s1", "evidence_ids": []}]})
-    assert r.status_code == 200
+    r = client.post(f"/api/story-tasks/{tid}/plan/generate",
+                    json=dict(SETTINGS, expected_plan_revision=0))
+    assert r.status_code == 200, r.text
+    cid = r.json()["data"]["candidates"][0]["candidate_id"]
+    assert client.post(f"/api/story-tasks/{tid}/plan",
+                       json={"candidate_id": cid}).status_code == 200
 
     def _unavailable(*a, **kw):
         raise plan_service.PlanServiceError("MODEL_UNAVAILABLE", "no model")
 
     monkeypatch.setattr(sr.plan_service, "revise_plan", _unavailable)
-    r = client.post(f"/api/story-tasks/{tid}/feedback", json={"instruction": "改一下"})
-    data = r.json()["data"]
-    assert data["plan_revision"]["status"] == "FAILED"
-    assert data["planner_update_pending"] is True
+    r = client.post(f"/api/story-tasks/{tid}/feedback",
+                    json={"instruction": "改一下", "expected_plan_revision": 1})
+    # S1-4C: a failed revision is an HTTP error with the fixed first-party text;
+    # the invalidation itself already happened BEFORE the model call.
+    assert r.status_code == 503
+    assert r.json()["detail"]["code"] == "MODEL_UNAVAILABLE"
+    snap = client.get(f"/api/story-tasks/{tid}").json()["data"]
+    assert snap["feedback"] == ["改一下"]
+    assert snap["plan"] is None
+    assert snap["plan_update_pending"] is True
+    assert snap["joint_confirmed"] is False
 
-    # Gate A must NOT confirm the invalidated plan
+    # Gate B must NOT confirm the invalidated plan. S1-4C moved the evidence
+    # review in front of confirmation, so the first guard that fires is the
+    # evidence-review guard (gate "A", STALE_REVIEW) — a stricter block than the
+    # old "no plan" Gate B error. Nothing is confirmed and nothing is written.
     r = client.post(f"/api/story-tasks/{tid}/confirm",
-                    json={"audience": "青年", "genre": "post", "language": "English"})
+                    json=dict(SETTINGS, expected_plan_revision=2))
     assert r.status_code == 409
     assert r.json()["detail"]["gate"] == "A"
+    snap = client.get(f"/api/story-tasks/{tid}").json()["data"]
+    assert snap["joint_confirmed"] is False
+    assert "B" not in snap["workflow"]["gates"]
+    assert "A" not in snap["workflow"]["gates"]
     # and Create stays blocked
     r = client.post(f"/api/story-tasks/{tid}/enter-create")
     assert r.status_code == 409
@@ -403,7 +460,7 @@ def test_gate_b_untouched_and_no_frontend_gate_write(monkeypatch):
     client.post(f"/api/story-tasks/{tid}/plan",
                 json={"title": "草案", "central_message": "m", "sections": []})
     r = client.post(f"/api/workflow/{tid}/gate",
-                    json={"gate": "B", "decision": "passed", "reason": "forged",
+                    json={"gate": "A", "decision": "passed", "reason": "forged",
                           "decided_by": "system"})
     # /api/workflow gate belongs to api.main; on the bare story router it is 404,
     # which itself proves the story router exposes NO gate-write endpoint.
@@ -412,8 +469,8 @@ def test_gate_b_untouched_and_no_frontend_gate_write(monkeypatch):
     from pathlib import Path
     js = (Path(__file__).resolve().parents[1] / "frontend/js/workbench").joinpath("story-api.js").read_text(encoding="utf-8")
     assert "evidence_status" not in js and "/api/workflow" not in js
-    assert '"/gate"' not in js  # no gate-write surface; the trigger-only path is /gate-b/check
-    assert js.count('"/gate-b/check"') == 1
+    assert '"/gate"' not in js  # no gate-write surface; the trigger-only path is /gate-a/check
+    assert js.count('"/gate-a/check"') == 1
 
 
 def test_demo_path_untouched_by_p02_frontend_changes():

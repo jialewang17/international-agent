@@ -12,23 +12,24 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from api.gate_contract import EVIDENCE_GATE, GATE_SCHEMA_VERSION, JOINT_GATE
 from api.evidence_store import EvidencePackStore, EvidenceStoreError
-from api.schemas import GateDecision, Source
+from api.schemas import GateDecision, Source, EvidencePack
 from api.workflow import WorkflowError, WorkflowStateMachine, workflow_state_machine
 
 GENRES = frozenset({"post", "news", "feature", "indepth", "script", "faq"})
 
 
 class PlanGuardError(WorkflowError):
-    """Version/concurrency guard rejected a Gate B write (nothing was written).
+    """Version/concurrency guard rejected a Gate A write (nothing was written).
 
     Subclasses :class:`WorkflowError` so every existing ``except WorkflowError``
-    keeps working; ``code`` is the machine-readable reason the Gate B service
+    keeps working; ``code`` is the machine-readable reason the Gate A service
     surfaces to the HTTP layer.
     """
 
     def __init__(self, code: str, reason: str):
-        super().__init__("B", reason)
+        super().__init__(EVIDENCE_GATE, reason)
         self.code = code
 
 
@@ -102,6 +103,16 @@ class JointConfirmation(BaseModel):
     user_requirements: str = ""
 
 
+@dataclass(frozen=True)
+class ReviewedDirection:
+    """Private server snapshot. Never deserialize this from a client."""
+    task: DraftTaskContext
+    plan: NarrativePlan
+    pack: EvidencePack
+    base_revision: int
+    result: tuple
+
+
 @dataclass
 class StorySession:
     task: DraftTaskContext
@@ -114,6 +125,31 @@ class StorySession:
     # Only meaningful in the GROUND stage; never fakes a completed Ground.
     ground_gaps: List[str] = field(default_factory=list)
     ground_note: str = ""
+    # Formal HTTP tasks use candidate review. Existing direct store adapters
+    # retain their separate, saved-plan evaluation contract.
+    review_required: bool = False
+    directions: Dict[str, ReviewedDirection] = field(default_factory=dict)
+    selected: Optional[ReviewedDirection] = None
+    review_history: Dict[int, ReviewedDirection] = field(default_factory=dict)
+    planning: bool = False
+
+    def require_current_review(self, state, pack):
+        checked = self.selected
+        if (state.gate_schema_version != GATE_SCHEMA_VERSION
+                or checked is None or checked.result[0] != "SUFFICIENT"
+                or self.plan is None or self.plan_update_pending
+                or checked.base_revision + 1 != state.plan_revision
+                or checked.plan.model_copy(update={"version": state.plan_revision}) != self.plan
+                or checked.task != self.task or checked.pack != pack
+                or not self.ground or self.ground.evidence_pack_id != pack.evidence_pack_id
+                or state.evidence_checked_revision != state.plan_revision
+                or state.evidence_checked_pack_id != pack.evidence_pack_id
+                or state.evidence_status != "SUFFICIENT"
+                or EVIDENCE_GATE not in state.gates or state.gates[EVIDENCE_GATE].decided_by != "system"
+                or state.gates[EVIDENCE_GATE].gate != EVIDENCE_GATE
+                or state.gates[EVIDENCE_GATE].decision != "passed"):
+            raise PlanGuardError("STALE_REVIEW", "方案、任务设置或证据已变更，请重新生成方向")
+
 
 
 class StorySessionStore:
@@ -127,14 +163,40 @@ class StorySessionStore:
         # verdict that is provably about the same plan revision.
         self._lock = RLock()
         # P0-2 final patch: in-memory reservation set preventing two
-        # concurrent Gate B evaluations of the same task from both reaching
+        # concurrent Gate A evaluations of the same task from both reaching
         # the (billable) model. Never persisted; never blocks the lock.
         self._gate_b_inflight: set[str] = set()
+        # S1-1B: one in-flight formal content-master generation per task.
+        # The token proves ownership so a late release cannot free another run.
+        self._generation_inflight: Dict[str, str] = {}
 
     @property
     def lock(self) -> RLock:
         """The store-wide mutation lock (hold briefly; never across a model call)."""
         return self._lock
+
+    def reserve_generation(self, task_id: str) -> str:
+        """Reserve one formal generation slot for a task; fail closed on overlap."""
+        with self._lock:
+            if task_id not in self._sessions or not self.machine.has(task_id):
+                raise WorkflowError("task", "Story Task does not exist")
+            if task_id in self._generation_inflight:
+                raise WorkflowError("create", "a formal generation is already in flight")
+            token = str(uuid4())
+            self._generation_inflight[task_id] = token
+            return token
+
+    def release_generation(self, task_id: str, token: str) -> None:
+        """Release only the caller's own reservation; never free another run."""
+        with self._lock:
+            if self._generation_inflight.get(task_id) == token:
+                self._generation_inflight.pop(task_id, None)
+
+    def assert_generation_reservation(self, task_id: str, token: str) -> None:
+        """Verify this operation still owns the per-task generation slot."""
+        with self._lock:
+            if self._generation_inflight.get(task_id) != token:
+                raise WorkflowError("create", "formal generation reservation is no longer held")
 
 
     def bind_evidence_pack_store(self, store: EvidencePackStore) -> None:
@@ -154,6 +216,7 @@ class StorySessionStore:
             raise WorkflowError("task", "story session already exists")
         task = DraftTaskContext(task_id=task_id, topic=topic.strip(), user_materials=user_materials)
         self.machine.start(task_id)
+        self.machine.get(task_id).formal = True
         self.machine.advance(task_id, "GROUND")
         session = StorySession(task=task)
         self._sessions[task_id] = session
@@ -175,17 +238,17 @@ class StorySessionStore:
             raise WorkflowError("stage", "Ground can only be attached in GROUND")
         if not digest.evidence_pack_id:
             raise WorkflowError(
-                "B", "Ground digest must reference a canonical EvidencePack"
+                EVIDENCE_GATE, "Ground digest must reference a canonical EvidencePack"
             )
         if self.evidence_pack_store is None:
             raise WorkflowError(
-                "B", "evidence pack store not bound; cannot verify EvidencePack"
+                EVIDENCE_GATE, "evidence pack store not bound; cannot verify EvidencePack"
             )
         try:
             self.evidence_pack_store.get(digest.evidence_pack_id)
         except EvidenceStoreError as exc:
             raise WorkflowError(
-                "B",
+                EVIDENCE_GATE,
                 f"evidence_pack_id {digest.evidence_pack_id} does not exist "
                 "in the canonical store; refusing to attach Ground",
             ) from exc
@@ -218,7 +281,9 @@ class StorySessionStore:
             if session.ground is None:
                 raise WorkflowError("stage", "Ground summary is required before Plan")
             state = self.machine.mark_plan_updated(task_id)
-            session.plan = plan.model_copy(update={"version": state.plan_revision})
+            session.directions.clear()
+            session.selected = None
+            session.plan = plan.model_copy(deep=True, update={"version": state.plan_revision})
             session.joint_confirmed = False
             session.plan_update_pending = False
             return session
@@ -231,6 +296,8 @@ class StorySessionStore:
                 raise WorkflowError("stage", "feedback is allowed only in PLAN")
             if not instruction.strip():
                 raise ValueError("feedback must not be empty")
+            session.directions.clear()
+            session.selected = None
             session.feedback.append(instruction.strip())
             session.plan_update_pending = True
             session.joint_confirmed = False
@@ -238,18 +305,51 @@ class StorySessionStore:
             session.plan = None  # only a new planner result may resolve pending feedback
             return session
 
+    def select_reviewed(self, task_id: str, key: str) -> StorySession:
+        with self._lock:
+            session = self.get(task_id)
+            state = self.machine.get(task_id)
+            item = session.directions.get(key)
+            if (item is None or item.task.task_id != task_id or item.result[0] != "SUFFICIENT"
+                    or item.base_revision != state.plan_revision or not session.ground
+                    or session.task.topic != item.task.topic
+                    or session.task.user_materials != item.task.user_materials
+                    or session.ground.evidence_pack_id != item.pack.evidence_pack_id
+                    or self.evidence_pack_store is None
+                    or self.evidence_pack_store.get(item.pack.evidence_pack_id) != item.pack):
+                raise PlanGuardError("STALE_CANDIDATE", "候选方向已过期，请重新生成")
+            self.save_plan(task_id, item.plan)
+            session.task = item.task.model_copy(deep=True)
+            self.record_trusted_evidence_check(
+                task_id, item.result[0], item.result[1],
+                expected_plan_revision=state.plan_revision,
+                expected_evidence_pack_id=item.pack.evidence_pack_id,
+                require_not_evaluated=True,
+            )
+            session.selected = item
+            session.review_history[state.plan_revision] = item
+            session.review_required = True
+            return session
+
+    def check_review(self, task_id):
+        session = self.get(task_id)
+        if not session.ground or self.evidence_pack_store is None:
+            raise PlanGuardError("GROUND_MISSING", "任务缺少证据包")
+        pack = self.evidence_pack_store.get(session.ground.evidence_pack_id)
+        session.require_current_review(self.machine.get(task_id), pack)
+
     def confirm(self, task_id: str, confirmation: JointConfirmation) -> StorySession:
         with self._lock:
             session = self.get(task_id)
             if session.plan is None or session.plan_update_pending:
-                raise WorkflowError("A", "new Narrative Plan required after feedback")
+                raise WorkflowError(JOINT_GATE, "new Narrative Plan required after feedback")
             if confirmation.genre not in GENRES:
-                raise WorkflowError("A", "unsupported genre; explicit choice required")
+                raise WorkflowError(JOINT_GATE, "unsupported genre; explicit choice required")
             if not confirmation.audience.strip() or not confirmation.language.strip():
-                raise WorkflowError("A", "audience and language are required")
+                raise WorkflowError(JOINT_GATE, "audience and language are required")
             if session.joint_confirmed:
-                raise WorkflowError("A", "this Plan revision has already been confirmed")
-            session.task = session.task.model_copy(update={
+                raise WorkflowError(JOINT_GATE, "this Plan revision has already been confirmed")
+            updated = session.task.model_copy(update={
                 "audience": confirmation.audience.strip(),
                 "genre": confirmation.genre,
                 "language": confirmation.language.strip(),
@@ -257,9 +357,15 @@ class StorySessionStore:
                 "audience_knowledge": confirmation.audience_knowledge,
                 "user_requirements": confirmation.user_requirements,
             })
+            if session.review_required:
+                self.check_review(task_id)
+                if session.planning or updated != session.task:
+                    raise WorkflowError(JOINT_GATE, "任务设置已变化，请重新生成并选择方向")
+            session.task = updated
+            session.directions.clear()
             self.machine.allow_joint_confirmation(task_id)
             self.machine.decide_gate(task_id, GateDecision(
-                gate="A", decision="approved", reason="Task Context + Narrative Plan jointly confirmed",
+                gate=JOINT_GATE, decision="approved", reason="Task Context + Narrative Plan jointly confirmed",
                 decided_by="user",
             ))
             session.joint_confirmed = True
@@ -335,8 +441,15 @@ class StorySessionStore:
                     f"{state.evidence_status}",
                 )
             if status == "SUFFICIENT" and (not session.ground or not session.ground.evidence_pack_id):
-                raise WorkflowError("B", "a canonical EvidencePack is required")
+                raise WorkflowError(EVIDENCE_GATE, "a canonical EvidencePack is required")
             self.machine.set_evidence_status(task_id, status, reason)
+            # P0-1A: bind the verdict to the exact canonical EvidencePack only
+            # when a trusted caller explicitly supplied both guards. Legacy
+            # positional/partial calls remain valid but produce no formal
+            # Create binding.
+            if (expected_plan_revision is not None
+                    and expected_evidence_pack_id is not None):
+                state.evidence_checked_pack_id = expected_evidence_pack_id
             return session
 
     def reserve_gate_b_evaluation(
@@ -346,7 +459,7 @@ class StorySessionStore:
         expected_plan_revision: int,
         expected_evidence_pack_id: str,
     ) -> None:
-        """防止同一任务同时进行多次 Gate B 模型调用。"""
+        """防止同一任务同时进行多次 Gate A 模型调用。"""
         with self._lock:
             session = self.get(task_id)
             state = self.machine.get(task_id)
@@ -354,7 +467,7 @@ class StorySessionStore:
             if state.stage != "PLAN":
                 raise PlanGuardError(
                     "STAGE_INVALID",
-                    "Gate B evaluation requires PLAN stage",
+                    "Gate A evaluation requires PLAN stage",
                 )
 
             if (
@@ -373,7 +486,7 @@ class StorySessionStore:
                 or state.confirmed_plan_revision != expected_plan_revision
             ):
                 raise PlanGuardError(
-                    "GATE_A_REQUIRED",
+                    "GATE_B_REQUIRED",
                     "Current Plan is not jointly confirmed",
                 )
 
@@ -393,13 +506,13 @@ class StorySessionStore:
             ):
                 raise PlanGuardError(
                     "ALREADY_EVALUATED",
-                    "Current Plan already has a Gate B verdict",
+                    "Current Plan already has a Gate A verdict",
                 )
 
             if task_id in self._gate_b_inflight:
                 raise PlanGuardError(
                     "EVALUATION_IN_PROGRESS",
-                    "Gate B evaluation is already running",
+                    "Gate A evaluation is already running",
                 )
 
             self._gate_b_inflight.add(task_id)
@@ -418,20 +531,26 @@ class StorySessionStore:
         The session-level ``joint_confirmed`` flag is only a fast, readable
         precondition. The authoritative checks live in
         :meth:`WorkflowStateMachine.advance`, which calls ``_require_ready``:
-        Gate A must be PASS *and* bound to the current plan revision, and
-        Gate B must be PASS with ``evidence_status == SUFFICIENT`` *and* bound
+        Gate B must be PASS *and* bound to the current plan revision, and
+        Gate A must be PASS with ``evidence_status == SUFFICIENT`` *and* bound
         to the same revision. Keeping the checks in one place means a client
-        cannot bypass Gate B here, and there is no second, drifting copy of
+        cannot bypass Gate A here, and there is no second, drifting copy of
         the gate semantics.
         """
         with self._lock:
             session = self.get(task_id)
             if not session.joint_confirmed:
-                raise WorkflowError("A", "joint confirmation missing")
+                raise WorkflowError(JOINT_GATE, "joint confirmation missing")
+            if session.review_required:
+                self.check_review(task_id)
             self.machine.advance(task_id, "CREATE")
             return session
 
     def snapshot(self, task_id: str) -> dict:
+        with self._lock:
+            return self._snapshot_locked(task_id)
+
+    def _snapshot_locked(self, task_id: str) -> dict:
         session = self.get(task_id)
         state = self.machine.get(task_id)
         return {
@@ -444,6 +563,7 @@ class StorySessionStore:
             "joint_confirmed": session.joint_confirmed,
             "plan_update_pending": session.plan_update_pending,
             "workflow": {
+                "gate_schema_version": state.gate_schema_version,
                 "task_id": state.task_id,
                 "stage": state.stage,
                 "status": state.status,
@@ -451,10 +571,16 @@ class StorySessionStore:
                 "plan_revision": state.plan_revision,
                 "confirmed_plan_revision": state.confirmed_plan_revision,
                 "evidence_status": state.evidence_status,
-                # Version binding for Gate B: lets the client verify that a
+                # Version binding for Gate A: lets the client verify that a
                 # verdict still belongs to the current Plan revision (read-only
                 # projection of the state machine field; never client-writable).
                 "evidence_checked_revision": state.evidence_checked_revision,
+                "evidence_checked_pack_id": state.evidence_checked_pack_id,
+                "formal": state.formal,
+                "formal_master_version_id": state.formal_master_version_id,
+                "formal_target_version_id": state.formal_target_version_id,
+                "formal_plan_revision": state.formal_plan_revision,
+                "formal_evidence_pack_id": state.formal_evidence_pack_id,
                 "gates": {key: value.model_dump(mode="json") for key, value in state.gates.items()},
             },
         }

@@ -7,11 +7,11 @@ prints PASS/FAIL per check with the evidence read back from the live DOM.
 Covered:
   * entry points ( / -> workbench, /tools -> legacy tools, both reachable )
   * DEMO: three distinct directions, visible plan change on feedback, version
-    bump, Gate A once per plan revision, cancel keeps Gate A pending, editing
-    the plan invalidates Gate A, reload resumes the demo stage
+    bump, Gate B once per plan revision, cancel keeps Gate B pending, editing
+    the plan invalidates Gate B, reload resumes the demo stage
   * DEMO isolation: zero /api/ requests, no data bleed on mode switch
   * input safety: an HTML/JS payload in topic and feedback never executes
-  * LIVE: real task created, Gate A not faked, Gate B not faked, enter-create
+  * LIVE: real task created, Gate B not faked, Gate A not faked, enter-create
     rejected by the backend
 
 Usage:
@@ -31,6 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from frontend_e2e_capture import goto, open_page, set_viewport  # noqa: E402
 
 RESULTS: list[dict] = []
+API_LOG: list[dict] = []
 XSS_PAYLOAD = "<img src=x onerror=\"window.__xss++\">"
 
 
@@ -47,23 +48,43 @@ def http_text(url: str) -> tuple[int, str]:
 
 
 def instrument(page) -> None:
-    """Count /api/ traffic and record any XSS payload that actually executes."""
+    """Count /api/ traffic and record any XSS payload that actually executes.
+
+    ``window.__req`` keeps the original URL-only list (DEMO isolation checks);
+    ``window.__api`` adds the method and body so LIVE checks can tell a
+    read-only GET from a stage-changing POST.
+    """
     page.send("Page.addScriptToEvaluateOnNewDocument", {"source": """
       window.__xss = 0;
       window.__req = [];
+      window.__api = [];
+      const _record = function (method, url, body) {
+        try {
+          url = String((url && url.url) || url || "");
+          if (url.indexOf('/api/') < 0) return;
+          window.__req.push(url);
+          window.__api.push({m: String(method || 'GET').toUpperCase(), u: url,
+                             b: typeof body === 'string' ? body : (body ? String(body) : '')});
+        } catch (e) {}
+      };
       const _fetch = window.fetch;
       window.fetch = function () {
         try {
-          const arg = arguments[0];
-          const url = String((arg && arg.url) || arg || "");
-          if (url.indexOf('/api/') >= 0) window.__req.push(url);
+          const arg = arguments[0], init = arguments[1] || {};
+          _record(init.method || (arg && arg.method) || 'GET',
+                  (arg && arg.url) || arg, init.body || '');
         } catch (e) {}
         return _fetch.apply(this, arguments);
       };
       const _open = XMLHttpRequest.prototype.open;
+      const _send = XMLHttpRequest.prototype.send;
       XMLHttpRequest.prototype.open = function (m, u) {
-        try { if (String(u).indexOf('/api/') >= 0) window.__req.push(String(u)); } catch (e) {}
+        this.__wb = {m: m, u: u};
         return _open.apply(this, arguments);
+      };
+      XMLHttpRequest.prototype.send = function (body) {
+        try { if (this.__wb) _record(this.__wb.m, this.__wb.u, body); } catch (e) {}
+        return _send.apply(this, arguments);
       };
     """})
 
@@ -191,7 +212,7 @@ def run_checks(base: str) -> int:
         " return true; })()"
     )
 
-    # cancel must not touch Gate A
+    # cancel must not touch Gate B
     page.js("document.querySelector('#btnOpenConfirm').click()")
     page.wait_for("document.querySelector('#confirmModal').hidden === false", label="modal open")
     modal_text = page.js("document.querySelector('#confirmModal').textContent")
@@ -208,34 +229,34 @@ def run_checks(base: str) -> int:
         page.js("document.querySelector('#confirmDefineSummary').textContent.slice(-24)"),
     )
     check(
-        "Gate A 弹窗不承诺进入 Create，并写明仍需 Gate B",
+        "Gate B 弹窗不承诺进入 Create，并说明确认绑定已审查的方案",
         "确认并进入 Create" not in modal_text
-        and "Gate A" in str(page.js("document.querySelector('#btnSubmitConfirm').textContent"))
-        and "Gate B" in str(page.js("document.querySelector('#confirmGateBNote').textContent"))
-        and "Create" in str(page.js("document.querySelector('#confirmGateBNote').textContent")),
-        page.js("document.querySelector('#btnSubmitConfirm').textContent.trim()"),
+        and "Gate B" in str(page.js("document.querySelector('#btnSubmitConfirm').textContent"))
+        and "证据检查" in str(page.js("document.querySelector('#confirmGateBNote').textContent"))
+        and "重新生成" in str(page.js("document.querySelector('#confirmGateBNote').textContent")),
+        page.js("document.querySelector('#confirmGateBNote').textContent.trim()"),
     )
     page.js("document.querySelector('#btnCancelConfirm').click()")
     check(
-        "取消确认后弹窗关闭且 Gate A 仍为未确认",
-        page.js("document.querySelector('#confirmModal').hidden === true") and gate(page, "A") == "pending",
-        f"gateA={gate(page, 'A')}",
+        "取消确认后弹窗关闭且 Gate B 仍为未确认",
+        page.js("document.querySelector('#confirmModal').hidden === true") and gate(page, "B") == "pending",
+        f"gateB={gate(page, 'B')}",
     )
 
     # confirm once
     page.js("document.querySelector('#btnOpenConfirm').click()")
     page.wait_for("document.querySelector('#confirmModal').hidden === false", label="modal open 2")
     page.js("document.querySelector('#btnSubmitConfirm').click()")
-    page.wait_for("document.querySelector('#confirmModal').hidden === true", label="gate a pass")
-    check("Gate A 联合确认通过（DEMO）", gate(page, "A") == "pass", page.js(
-        "document.querySelector('.wb-gate[data-gate=\"A\"] [data-gate-state]').textContent"))
-    check("Gate A 记录确认时的 Plan 版本", page.js("WB.demo.getState().gates.A.planVersion") == 2, "")
+    page.wait_for("document.querySelector('#confirmModal').hidden === true", label="confirmation pass")
+    check("Gate B 联合确认通过（DEMO）", gate(page, "B") == "pass", page.js(
+        "document.querySelector('.wb-gate[data-gate=\"B\"] [data-gate-state]').textContent"))
+    check("Gate B 记录确认时的 Plan 版本", page.js("WB.demo.getState().gates.B.planVersion") == 2, "")
 
     dup = page.js("(async () => { try { await WB.demo.confirm(WB.demo.getState().confirmation); return 'NO_THROW'; }"
                   " catch (e) { return 'THREW:' + e.message; } })()")
     check("同一 Plan 版本不能重复确认", str(dup).startswith("THREW:"), dup)
 
-    # editing the plan after confirmation must invalidate Gate A
+    # editing the plan after confirmation must invalidate Gate B
     page.js(
         "(() => { const f = document.querySelector('#feedbackInput');"
         " f.value = '把中段改得更紧凑一些';"
@@ -243,11 +264,11 @@ def run_checks(base: str) -> int:
         " document.querySelector('#btnSendFeedback').click(); return true; })()"
     )
     page.wait_for("document.querySelector('#planVersionBadge').textContent.trim() === 'v3'", label="plan v3")
-    check("修改已确认的方案后 Gate A 失效", gate(page, "A") == "pending", page.js(
-        "WB.demo.getState().gates.A.detail"))
+    check("修改已确认的方案后 Gate B 失效", gate(page, "B") == "pending", page.js(
+        "WB.demo.getState().gates.B.detail"))
     blocked = page.js("(async () => { try { await WB.demo.enterCreate(); return 'NO_THROW'; }"
                       " catch (e) { return 'THREW:' + e.message; } })()")
-    check("Gate A 失效后无法进入 Create", str(blocked).startswith("THREW:"), blocked)
+    check("Gate B 失效后无法进入 Create", str(blocked).startswith("THREW:"), blocked)
 
     # ---------- safety: payloads never executed ----------
     xss = page.js("window.__xss")
@@ -287,7 +308,10 @@ def run_checks(base: str) -> int:
         f"planVersion={page.js('WB.demo.getState().planVersion')}",
     )
 
-    # ---------- LIVE gate behaviour ----------
+    # ---------- LIVE: real server, model responses replaced out of process ----------
+    # The server is started with a local double for the two model calls only
+    # (planner + Gate A judge). assess_candidate, its output validation, its
+    # aggregation and the revision/pack binding are the real code.
     page.js("document.querySelector('.wb-mode-btn[data-mode=\"live\"]').click()")
     page.js("(async () => { await new Promise(r => setTimeout(r, 400)); return true; })()")
     page.js("document.querySelector('.wb-stage-item[data-stage=\"DEFINE\"]').click()")
@@ -297,7 +321,7 @@ def run_checks(base: str) -> int:
         " t.dispatchEvent(new Event('input', {bubbles: true}));"
         " document.querySelector('#btnStartExplore').click(); return true; })()"
     )
-    page.wait_for("WB.app.live.taskId && WB.app.live.snapshot && WB.app.live.snapshot.ground", timeout=30, label="live task")
+    page.wait_for("WB.app.live.taskId && WB.app.live.snapshot && WB.app.live.snapshot.ground", timeout=60, label="live task")
     task_id = page.js("WB.app.live.taskId")
     check("LIVE 可通过真实 API 创建任务", bool(task_id) and not str(task_id).startswith("demo-"), task_id)
     check(
@@ -310,9 +334,9 @@ def run_checks(base: str) -> int:
                 " stage: WB.app.live.snapshot.workflow.stage})"),
     )
     check(
-        "LIVE 证据状态保持 NOT_EVALUATED 且 Gate B 未写入",
+        "LIVE 证据状态保持 NOT_EVALUATED 且 Gate A 未写入（未生成方向前不审查）",
         page.js("WB.app.live.snapshot.workflow.evidence_status") == "NOT_EVALUATED"
-        and page.js("JSON.stringify(WB.app.live.snapshot.workflow.gates).indexOf('\"B\"') < 0"),
+        and page.js("JSON.stringify(WB.app.live.snapshot.workflow.gates).indexOf('\"A\"') < 0"),
         page.js("WB.app.live.snapshot.workflow.evidence_status"),
     )
 
@@ -322,51 +346,34 @@ def run_checks(base: str) -> int:
         "LIVE Plan 不伪造方向且提供真实生成入口（P0-2）",
         page.js("document.querySelectorAll('#planDirections .wb-direction').length") == 0
         and page.js("document.querySelector('#btnGeneratePlan').hidden === false")
-        and page.js("document.querySelector('#planDirections').textContent.indexOf('生成故事方向') >= 0"),
-        "",
+        and page.js("document.querySelector('#planDirections').textContent.indexOf('只展示有依据的方向') >= 0"),
+        page.js("document.querySelector('#planDirections').textContent.trim().slice(0, 60)"),
     )
-    check("LIVE Gate A 保持未确认", page.js(
-        "document.querySelector('.wb-gate[data-gate=\"A\"] [data-gate-state]').textContent") != "已确认", "")
+    check("LIVE Gate B 保持未确认", page.js(
+        "document.querySelector('.wb-gate[data-gate=\"B\"] [data-gate-state]').textContent") != "已确认", "")
     check(
-        "LIVE Gate B 未伪造 SUFFICIENT",
-        page.js("document.querySelector('.wb-gate[data-gate=\"B\"] [data-gate-state]').textContent") != "SUFFICIENT",
-        page.js("document.querySelector('.wb-gate[data-gate=\"B\"] [data-gate-state]').textContent"),
+        "LIVE Gate A 未伪造 SUFFICIENT",
+        page.js("document.querySelector('.wb-gate[data-gate=\"A\"] [data-gate-state]').textContent") != "SUFFICIENT",
+        page.js("document.querySelector('.wb-gate[data-gate=\"A\"] [data-gate-state]').textContent"),
     )
     check("LIVE 确认按钮在无方案时禁用", page.js("document.querySelector('#btnOpenConfirm').disabled === true"), "")
-
-    enter = page.js(
-        "(async () => { const r = await WB.storyApi.enterCreate(WB.app.live.taskId);"
-        " return JSON.stringify(r).slice(0, 240); })()"
-    )
-    check("Gate B 未通过时后端拒绝进入 Create", ('"code":409' in str(enter)) or ('"status":409' in str(enter)), enter)
-
-    # ---------- LIVE Gate B: auto-runs once after Gate A (P0-2 batch 2) ----------
-    # Requires the backend to run with GATE_B_ENABLE_LIVE unset/0: the auto
-    # check then honestly reports 503 GATE_B_LIVE_DISABLED without any model.
     check("不存在手动「运行证据检查」按钮", page.js("document.querySelector('#btnGateBRun') === null"), "")
 
-    saved = page.js(
-        "(async () => { const id = WB.app.live.taskId;"
-        " const r = await WB.storyApi.submitPlan(id, {title: '验收草案',"
-        " central_message: '基于真实证据讲述苏绣故事',"
-        " sections: [{title: '背景', purpose: '交代语境', evidence_ids: [], fact_gaps: []}],"
-        " evidence_gaps: [], planning_status: 'DRAFT'});"
-        " if (!r.ok) return 'ERR:' + JSON.stringify(r.error);"
-        " const g = await WB.storyApi.getTask(id);"
-        " if (!g.ok) return 'ERR:getTask';"
-        " WB.app.live.snapshot = g.data;"
-        " WB.app.live.gateBResult = null; WB.app.live.gateBError = null;"
-        " return 'OK'; })()"
+    # S1-4C contract: POST /plan accepts an opaque candidate_id only.
+    bare = page.js(
+        "(async () => { const r = await WB.storyApi.submitPlan(WB.app.live.taskId,"
+        " {title: '裸方案', central_message: 'm',"
+        "  sections: [{title: 's', purpose: 'p', evidence_ids: [], fact_gaps: []}],"
+        "  evidence_gaps: [], planning_status: 'DRAFT'});"
+        " return JSON.stringify({ok: r.ok, status: r.error && r.error.status,"
+        "   code: r.error && r.error.code}); })()"
     )
-    check("LIVE 通过真实 /plan 保存方案", saved == "OK", str(saved)[:160])
-    page.js("document.querySelector('.wb-stage-item[data-stage=\"PLAN\"]').click()")
-    page.js("(async () => { await new Promise(r => setTimeout(r, 300)); return true; })()")
-    check("保存方案后确认按钮可用", page.js("document.querySelector('#btnOpenConfirm').disabled === false"), "")
+    check("裸 Plan 仍被拒绝（只接受 candidate_id）", '"ok":false' in str(bare) and "422" in str(bare), bare)
     check(
-        "Gate B 面板在确认前等待确认动作",
-        page.js("document.querySelector('#gateBPanel').hidden === false")
-        and page.js("document.querySelector('#gateBProgress').textContent").find("请先确认传播任务与故事方案") >= 0,
-        page.js("document.querySelector('#gateBProgress').textContent"),
+        "被拒绝的裸方案没有写入任何门禁",
+        page.js("JSON.stringify(WB.app.live.snapshot.workflow.gates).indexOf('\"A\"') < 0")
+        and page.js("WB.app.live.snapshot.workflow.evidence_status") == "NOT_EVALUATED",
+        page.js("WB.app.live.snapshot.workflow.evidence_status"),
     )
 
     page.js(
@@ -375,224 +382,128 @@ def run_checks(base: str) -> int:
         " document.querySelector('#confGenre').value = 'post';"
         " document.querySelector('#confLanguage').value = 'English';"
         " document.querySelector('#confPlatform').value = 'x';"
+        " document.querySelector('#confRequirements').value = '从技艺入手';"
         " return true; })()"
     )
+
+    def posts(fragment: str = "", suffix: str = "") -> list:
+        rows = json.loads(page.js("JSON.stringify((window.__api || []).filter(r => r.m === 'POST'))"))
+        if fragment:
+            rows = [r for r in rows if fragment in r["u"]]
+        if suffix:
+            rows = [r for r in rows if r["u"].endswith(suffix)]
+        return rows
+
+    # triple click must not triple-charge: the in-flight guard owns the button
+    page.js("(async () => { const b = document.querySelector('#btnGeneratePlan');"
+            " b.click(); b.click(); b.click(); return true; })()")
+    page.wait_for("document.querySelectorAll('#planDirections [data-choose]').length === 2",
+                  timeout=90, label="two reviewed candidates")
+    check("生成方向只发出一次 /plan/generate（连点被在飞状态拦下）",
+          len(posts(suffix="/plan/generate")) == 1, len(posts(suffix="/plan/generate")))
+    cards = page.js("document.querySelectorAll('#planDirections .wb-direction').length")
+    check("只展示通过正式审查的候选方向（3 条中第 2 条被判无据，仅 2 张卡）", cards == 2, f"{cards} 张")
+    check(
+        "被过滤的无据方向未出现在页面上",
+        page.js("document.querySelector('#planDirections').textContent.indexOf('镇湖') < 0"),
+        "",
+    )
+    check(
+        "候选卡不展示内部评分或审查理由",
+        "SUFFICIENT" not in str(page.js(
+            "JSON.stringify(Array.prototype.map.call("
+            "document.querySelectorAll('#planDirections .wb-direction'), n => n.textContent))"))
+        and page.js("document.querySelector('#planDirections').textContent.indexOf('MISSING_CRITICAL') < 0"),
+        page.js("document.querySelector('#planDirectionCount').textContent"),
+    )
+
+    # --- settings change after the candidates were produced ---
+    plans_before = len(posts(suffix="/plan"))  # the 422 probe above already posted once
+    page.js("document.querySelector('#confAudience').value = '完全不同的受众';")
+    page.js("document.querySelector('#planDirections [data-choose]').click()")
+    page.js("(async () => { await new Promise(r => setTimeout(r, 600)); return true; })()")
+    after_change = json.loads(page.js(
+        "JSON.stringify({cards: document.querySelectorAll('#planDirections [data-choose]').length,"
+        " plans: (window.__api || []).filter(r => r.m === 'POST' && r.u.endsWith('/plan')).length,"
+        " toast: document.querySelector('#wbToast').textContent})"))
+    check(
+        "改受众后点旧卡不提交，只提示重新生成",
+        after_change["plans"] == plans_before and after_change["cards"] == 0
+        and "任务设置已更改" in after_change["toast"],
+        dict(after_change, plans_before=plans_before),
+    )
+    page.js("document.querySelector('#confAudience').value = '美国青年';")
+    page.js("document.querySelector('#btnGeneratePlan').click()")
+    page.wait_for("document.querySelectorAll('#planDirections [data-choose]').length === 2",
+                  timeout=90, label="regenerated candidates")
+
+    # --- choose the SECOND card ---
+    page.js("document.querySelectorAll('#planDirections [data-choose]')[1].click()")
+    page.wait_for("WB.app.live.snapshot && WB.app.live.snapshot.plan", timeout=30, label="plan saved")
+    rev_now = page.js("WB.app.live.snapshot.workflow.plan_revision")
+    check(
+        "选择第二张卡后服务端记录系统审查结论并绑定版本",
+        page.js("WB.app.live.snapshot.workflow.evidence_status") == "SUFFICIENT"
+        and page.js("WB.app.live.snapshot.workflow.evidence_checked_revision") == rev_now
+        and page.js("WB.app.live.snapshot.workflow.gates.A.decided_by") == "system"
+        and page.js("WB.app.live.snapshot.workflow.gates.A.decision") == "passed",
+        f"rev={rev_now}",
+    )
+    plan_posts = posts(suffix="/plan")
+    check(
+        "POST /plan 只提交 candidate_id",
+        bool(plan_posts) and "candidate_id" in plan_posts[-1]["b"]
+        and "central_message" not in plan_posts[-1]["b"],
+        plan_posts[-1:] if plan_posts else [],
+    )
+
+    # --- empty optional settings survive a redraw (FIX1) ---
+    page.js("document.querySelector('#confPlatform').value = '';"
+            " document.querySelector('#confRequirements').value = '';"
+            " document.querySelector('#btnGateBRefresh').click();")
+    page.js("(async () => { await new Promise(r => setTimeout(r, 900)); return true; })()")
+    check(
+        "清空平台与补充要求后重绘仍为空（不再被自动回填）",
+        page.js("document.querySelector('#confPlatform').value") == ""
+        and page.js("document.querySelector('#confRequirements').value") == "",
+        page.js("JSON.stringify([document.querySelector('#confPlatform').value,"
+                "document.querySelector('#confRequirements').value])"),
+    )
+    page.js("document.querySelector('#confPlatform').value = 'x';"
+            " document.querySelector('#confRequirements').value = '从技艺入手';")
+
+    # --- Gate B: one joint confirmation, no Gate A POST ---
     page.js("document.querySelector('#btnOpenConfirm').click()")
-    page.wait_for("document.querySelector('#confirmModal').hidden === false", label="gate a modal 3")
+    page.wait_for("document.querySelector('#confirmModal').hidden === false", label="joint confirmation dialog")
     page.js("document.querySelector('#btnSubmitConfirm').click()")
-    page.wait_for(
-        "WB.app.live.snapshot && WB.app.live.snapshot.joint_confirmed === true",
-        timeout=20, label="gate a confirmed",
-    )
-    page.js("(async () => { await new Promise(r => setTimeout(r, 1200)); return true; })()")
-    gateb_reqs = json.loads(page.js(
-        "JSON.stringify(window.__req.filter(u => u.indexOf('gate-b/check') >= 0))"))
-    check("Gate A 确认成功后自动恰好一次 gate-b/check", len(gateb_reqs) == 1, gateb_reqs)
-    # The plan above declares no evidence -> the backend answers a legal 200
-    # MISSING_CRITICAL without any model call; the panel must show "证据不足"
-    # (never a network error, never a fake pass).
+    page.wait_for("WB.app.live.snapshot && WB.app.live.snapshot.joint_confirmed === true",
+                  timeout=30, label="joint confirmed")
+    page.js("(async () => { await new Promise(r => setTimeout(r, 800)); return true; })()")
+    check("Gate B 联合确认通过（LIVE）",
+          page.js("WB.app.live.snapshot.workflow.gates.B.decision") == "approved", "")
     check(
-        "MISSING_CRITICAL 显示为证据不足而非网络错误",
-        page.js("document.querySelector('#gateBStatusBadge').textContent") == "MISSING_CRITICAL"
-        and page.js("document.querySelector('#gateBProgress').textContent").find("存在关键证据缺口") >= 0
-        and page.js("document.querySelector('#gateBError').hidden === true"),
-        page.js("document.querySelector('#gateBProgress').textContent"),
+        "确认后页面没有发出 gate-a/check 或旧 gate-b/check（审查已在生成时完成）",
+        page.js("window.__api.filter(r => r.u.indexOf('gate-b/check') >= 0 || r.u.indexOf('gate-a/check') >= 0).length") == 0,
+        page.js("JSON.stringify(window.__api.map(r => r.m + ' ' + r.u).slice(-6))"),
     )
-    check(
-        "自动检查结论展示且不伪造通过",
-        page.js("document.querySelector('#gateBStatusBadge').textContent") != "SUFFICIENT"
-        and page.js("document.querySelector('#gateBDetails').hidden === false"),
-        page.js("document.querySelector('#gateBDetails').textContent.slice(0, 80)"),
-    )
-    check(
-        "评估失败不把 Gate A 变成失败",
-        page.js("WB.app.live.snapshot.workflow.gates.A.decision") == "approved"
-        and page.js("document.querySelector('.wb-gate[data-gate=\"A\"] [data-gate-state]').textContent") == "已确认",
-        "",
-    )
-    check("未通过时「进入 Create」按钮保持禁用", page.js("document.querySelector('#btnGateBEnterCreate').disabled === true"), "")
+    check("确认之后「进入 Create」按钮可用", page.js("document.querySelector('#btnGateBEnterCreate').disabled === false"), "")
 
-    page.js("document.querySelector('.wb-stage-item[data-stage=\"GROUND\"]').click()")
-    page.js("(async () => { await new Promise(r => setTimeout(r, 300)); return true; })()")
-    page.js("document.querySelector('.wb-stage-item[data-stage=\"PLAN\"]').click()")
-    page.js("(async () => { await new Promise(r => setTimeout(r, 300)); return true; })()")
-    check(
-        "切换阶段页签不会重复触发检查",
-        page.js("window.__req.filter(u => u.indexOf('gate-b/check') >= 0).length") == 1,
-        "",
-    )
-
-    api_before = page.js("window.__req.length")
-    page.js("document.querySelector('#btnGateBRefresh').click()")
+    # --- settings changed after confirmation: the page must not POST ---
+    posts_before = len(posts())
+    page.js("document.querySelector('#confPlatform').value = '';"
+            " document.querySelector('#confRequirements').value = '';")
+    page.js("document.querySelector('#btnGateBEnterCreate').click()")
     page.js("(async () => { await new Promise(r => setTimeout(r, 600)); return true; })()")
     check(
-        "「刷新检查状态」只读 GET 不重发 POST",
-        page.js("window.__req.filter(u => u.indexOf('gate-b/check') >= 0).length") == 1
-        and page.js("window.__req.length") > api_before,
-        "",
+        "设置与已确认方案不一致时进入 Create 被前端拦下（零 POST）",
+        len(posts()) == posts_before
+        and "任务设置已更改" in str(page.js("document.querySelector('#wbToast').textContent"))
+        and page.js("WB.app.live.snapshot.workflow.stage") == "PLAN",
+        page.js("JSON.stringify({toast: document.querySelector('#wbToast').textContent,"
+                " stage: WB.app.live.snapshot.workflow.stage})"),
     )
-
-    page.js("WB.app.live.gateBInFlight = true;")
-    page.js("document.querySelector('.wb-mode-btn[data-mode=\"demo\"]').click()")
-    page.js("(async () => { await new Promise(r => setTimeout(r, 300)); return true; })()")
-    check("评估进行中阻止切换模式", page.js("WB.app.mode") == "live", "")
-    page.js("WB.app.live.gateBInFlight = false;")
-
-    goto(page, base + "/static/workbench.html?mode=live")
-    page.wait_for("WB.app.live.taskId && WB.app.live.snapshot", timeout=30, label="live restore after reload")
-    page.js("(async () => { await new Promise(r => setTimeout(r, 1000)); return true; })()")
-    check(
-        "刷新页面恢复 LIVE 状态但不自动重发付费 POST",
-        page.js("WB.app.live.snapshot.joint_confirmed === true")
-        and page.js("window.__req.filter(u => u.indexOf('gate-b/check') >= 0).length") == 0,
-        page.js("JSON.stringify(window.__req)"),
-    )
-
-    # ---------- final patch: strict binding + POST/GET readback behaviour ----------
-    # All stubs replace only the frontend HTTP seam (WB.storyApi); the real
-    # backend serves task creation/plan/confirm, and no model call can happen.
-    check(
-        "GET 快照含 evidence_checked_revision 版本绑定字段",
-        page.js("typeof WB.app.live.snapshot.workflow.evidence_checked_revision === 'number'"),
-        page.js("JSON.stringify(WB.app.live.snapshot.workflow)"),
-    )
-    # scenario 5: SUFFICIENT without a matching gates.B record -> disabled + hint
-    page.js(
-        "(function(){ const s = JSON.parse(JSON.stringify(WB.app.live.snapshot));"
-        " s.workflow.evidence_status='SUFFICIENT';"
-        " s.workflow.evidence_checked_revision=s.workflow.plan_revision;"
-        " delete s.workflow.gates.B;"
-        " WB.app.live.snapshot=s; WB.app.live.gateBResult=null; return true; })()"
-    )
-    page.js("document.querySelector('.wb-stage-item[data-stage=\"PLAN\"]').click()")
-    page.js("(async () => { await new Promise(r => setTimeout(r, 300)); return true; })()")
-    check(
-        "SUFFICIENT 缺 Gate B passed 记录时进入 Create 禁用并如实提示",
-        page.js("document.querySelector('#btnGateBEnterCreate').disabled === true")
-        and page.js("document.querySelector('#gateBProgress').textContent").find("服务器证据状态与门禁记录不一致") >= 0,
-        page.js("document.querySelector('#gateBProgress').textContent"),
-    )
-    # scenario 6: result missing the EvidencePack id must not render details
-    page.js(
-        "(function(){ WB.app.live.gateBResult ="
-        " {task_id: WB.app.live.taskId, plan_revision: WB.app.live.snapshot.workflow.plan_revision,"
-        "  evidence_status: 'SUFFICIENT'}; return true; })()"  # no evidence_pack_id
-    )
-    page.js("document.querySelector('.wb-stage-item[data-stage=\"PLAN\"]').click()")
-    check(
-        "缺少 EvidencePack ID 的结果不展示逐段详情",
-        page.js("document.querySelector('#gateBDetails').hidden === true"), "")
-    # scenario 7: mismatched plan revision must not render details either
-    page.js(
-        "(function(){ const s = WB.app.live.snapshot;"
-        " WB.app.live.gateBResult ="
-        " {task_id: s.task.task_id, plan_revision: s.workflow.plan_revision + 5,"
-        "  evidence_pack_id: s.ground.evidence_pack_id, evidence_status: 'SUFFICIENT'};"
-        " return true; })()"
-    )
-    page.js("document.querySelector('.wb-stage-item[data-stage=\"PLAN\"]').click()")
-    check(
-        "版本不匹配的结果不展示逐段详情",
-        page.js("document.querySelector('#gateBDetails').hidden === true"), "")
-
-    # scenarios 8/9/11 run on a SECOND live task whose Gate B HTTP seam is
-    # stubbed in the browser; task creation/plan/confirm stay on the real backend.
-    def _second_task_js(stub_body: str) -> str:
-        return (
-            "(async () => {"
-            " const created = await WB.storyApi.createTask('苏绣收尾任务', '');"
-            " if (!created.ok) return 'ERR:create';"
-            " const tid = created.data.task.task_id;"
-            " const saved = await WB.storyApi.submitPlan(tid, {title: 't', central_message: 'm',"
-            "   sections: [{title: 's', purpose: 'p', evidence_ids: [], fact_gaps: []}],"
-            "   evidence_gaps: [], planning_status: 'DRAFT'});"
-            " if (!saved.ok) return 'ERR:plan';"
-            " const packId = created.data.ground.evidence_pack_id;"
-            " const origCheck = WB.storyApi.gateBCheck, origGet = WB.storyApi.getTask;"
-            " let posts = 0;"
-            + stub_body +
-            " WB.app.live.taskId = tid; WB.app.live.snapshot = saved.data;"
-            " WB.app.live.gateBInFlight = false; WB.app.live.gateBResult = null;"
-            " WB.app.live.gateBError = null;"
-            " document.querySelector('.wb-stage-item[data-stage=\"PLAN\"]').click();"
-            " await new Promise(r => setTimeout(r, 300));"
-            " document.querySelector('#confAudience').value = '美国青年';"
-            " document.querySelector('#confGenre').value = 'post';"
-            " document.querySelector('#confLanguage').value = 'English';"
-            " document.querySelector('#confPlatform').value = 'x';"
-            " document.querySelector('#btnOpenConfirm').click();"
-            " await new Promise(r => setTimeout(r, 200));"
-            " document.querySelector('#btnSubmitConfirm').click();"
-            " await new Promise(r => setTimeout(r, 1200));"
-            " const out = {posts: posts, error: WB.app.live.gateBError,"
-            "   detailHidden: document.querySelector('#gateBDetails').hidden,"
-            "   badge: document.querySelector('#gateBStatusBadge').textContent,"
-            "   taskId: WB.app.live.taskId,"
-            "   snapUnchanged: WB.app.live.snapshot.task.task_id === tid};"
-            " WB.storyApi.gateBCheck = origCheck; WB.storyApi.getTask = origGet;"
-            " return JSON.stringify(out); })()"
-        )
-
-    # scenario 8: POST succeeds but the GET read-back fails
-    r8 = json.loads(page.js(_second_task_js(
-        " WB.storyApi.gateBCheck = async () => { posts += 1;"
-        "   return {ok: true, data: {task_id: tid, plan_revision: 1,"
-        "     evidence_pack_id: packId, evidence_status: 'SUFFICIENT',"
-        "     gate_b_passed: true, central_message: {}, sections: [], gaps: [],"
-        "     fact_verification_status: 'NOT_VERIFIED'}}; };"
-        " WB.storyApi.getTask = async () => ({ok: false});"
-    )))
-    check(
-        "POST 成功但 GET 回读失败时不展示详情也不显示通过",
-        r8["posts"] == 1 and r8["detailHidden"] is True
-        and str(r8["error"]).find("尚未成功读取服务器状态") >= 0
-        and r8["badge"] != "SUFFICIENT",
-        r8,
-    )
-
-    # scenario 9: POST times out (throws) but GET shows a trusted same-version verdict
-    r9 = json.loads(page.js(_second_task_js(
-        " WB.storyApi.gateBCheck = async () => { posts += 1;"
-        "   throw new Error('simulated browser timeout'); };"
-        " WB.storyApi.getTask = async () => ({ok: true, data: {task: saved.data.task,"
-        "   ground: saved.data.ground, plan: saved.data.plan,"
-        "   joint_confirmed: true, plan_update_pending: false,"
-        "   workflow: {task_id: tid, stage: 'PLAN', status: 'IN_PROGRESS', reason: '',"
-        "     plan_revision: 1, confirmed_plan_revision: 1,"
-        "     evidence_status: 'SUFFICIENT', evidence_checked_revision: 1,"
-        "     gates: {A: {gate: 'A', decision: 'approved', decided_by: 'user'},"
-        "             B: {gate: 'B', decision: 'approved', decided_by: 'system'}}}}});"
-    )))
-    check(
-        "POST 超时后 GET 已取得同版本可信结论时展示服务器结论且不重发 POST",
-        r9["posts"] == 1 and r9["error"] in (None, "")
-        and r9["badge"] == "SUFFICIENT",
-        r9,
-    )
-
-    # scenario 11: a stale async refresh for another task must not overwrite
-    r11 = json.loads(page.js(
-        "(async () => {"
-        " const tid = WB.app.live.taskId;"
-        " const before = JSON.stringify(WB.app.live.snapshot);"
-        " const origGet = WB.storyApi.getTask;"
-        " WB.storyApi.getTask = async () => {"
-        "   WB.app.live.taskId = 'stale-other-task';"  # simulate the race
-        "   return {ok: false}; };"
-        " document.querySelector('#btnGateBRefresh').click();"
-        " await new Promise(r => setTimeout(r, 700));"
-        " WB.storyApi.getTask = origGet;"
-        " const raced = WB.app.live.taskId === 'stale-other-task';"
-        " WB.app.live.taskId = tid;"  # restore identity
-        " return JSON.stringify({raced: raced,"
-        "   snapKept: JSON.stringify(WB.app.live.snapshot) === before,"
-        "   restored: WB.app.live.taskId === tid}); })()"
-    ))
-    check(
-        "刷新收到另一个任务的旧异步响应时不覆盖当前任务",
-        r11["raced"] is True and r11["snapKept"] is True and r11["restored"] is True,
-        r11,
-    )
+    page.js("document.querySelector('#confPlatform').value = 'x';"
+            " document.querySelector('#confRequirements').value = '从技艺入手';")
 
     # ---------- closing patch: the rail and the panel share one rule ----------
     # Each case rewrites only the server snapshot, then reads it back through
@@ -605,9 +516,9 @@ def run_checks(base: str) -> int:
             + mutations +
             " WB.storyApi.getTask = async () => ({ok: true, data: s});"
             " document.querySelector('#btnGateBRefresh').click();"
-            " await new Promise(r => setTimeout(r, 500));"
+            " await new Promise(r => setTimeout(r, 700));"
             " WB.storyApi.getTask = origGet;"
-            " const rail = document.querySelector('.wb-gate[data-gate=\"B\"]');"
+            " const rail = document.querySelector('.wb-gate[data-gate=\"A\"]');"
             " return JSON.stringify({"
             "   state: rail.getAttribute('data-state'),"
             "   text: rail.querySelector('[data-gate-state]').textContent,"
@@ -620,10 +531,10 @@ def run_checks(base: str) -> int:
     r_conflict = rail_case(
         " s.workflow.evidence_status = 'CONFLICT';"
         " s.workflow.evidence_checked_revision = s.workflow.plan_revision;"
-        " s.workflow.gates.B = {gate: 'B', decision: 'passed', decided_by: 'system'};"
+        " s.workflow.gates.A = {gate: 'A', decision: 'passed', decided_by: 'system'};"
     )
     check(
-        "CONFLICT 且存在 passed 的 B 记录时左侧门禁不显示 SUFFICIENT",
+        "CONFLICT 且存在 passed 的 A 记录时左侧门禁不显示 SUFFICIENT",
         r_conflict["text"] == "CONFLICT" and r_conflict["state"] == "fail"
         and r_conflict["badge"] != "SUFFICIENT",
         r_conflict,
@@ -632,7 +543,7 @@ def run_checks(base: str) -> int:
     r_stale = rail_case(
         " s.workflow.evidence_status = 'SUFFICIENT';"
         " s.workflow.evidence_checked_revision = s.workflow.plan_revision - 1;"
-        " s.workflow.gates.B = {gate: 'B', decision: 'passed', decided_by: 'system'};"
+        " s.workflow.gates.A = {gate: 'A', decision: 'passed', decided_by: 'system'};"
     )
     check(
         "SUFFICIENT 绑定过期版本时左侧门禁显示状态不一致",
@@ -646,7 +557,7 @@ def run_checks(base: str) -> int:
     r_user = rail_case(
         " s.workflow.evidence_status = 'SUFFICIENT';"
         " s.workflow.evidence_checked_revision = s.workflow.plan_revision;"
-        " s.workflow.gates.B = {gate: 'B', decision: 'passed', decided_by: 'user'};"
+        " s.workflow.gates.A = {gate: 'A', decision: 'passed', decided_by: 'user'};"
     )
     check(
         "SUFFICIENT 但门禁记录非 system 判定时左侧不显示通过且禁止进入 Create",
@@ -660,7 +571,7 @@ def run_checks(base: str) -> int:
     r_pass = rail_case(
         " s.workflow.evidence_status = 'SUFFICIENT';"
         " s.workflow.evidence_checked_revision = s.workflow.plan_revision;"
-        " s.workflow.gates.B = {gate: 'B', decision: 'passed', decided_by: 'system'};"
+        " s.workflow.gates.A = {gate: 'A', decision: 'passed', decided_by: 'system'};"
     )
     check(
         "完整可信服务器状态时左侧门禁与 Plan 面板同时显示通过",
@@ -669,6 +580,54 @@ def run_checks(base: str) -> int:
         and r_pass["enterDisabled"] is False,
         r_pass,
     )
+
+    # reload: the page must rebuild state from GET only (no paid POST, no review)
+    goto(page, base + "/static/workbench.html?mode=live")
+    page.wait_for("WB.app.live.taskId && WB.app.live.snapshot", timeout=40, label="live restore after reload")
+    page.js("(async () => { await new Promise(r => setTimeout(r, 1200)); return true; })()")
+    check(
+        "刷新页面恢复 LIVE 状态但不重发付费 POST",
+        page.js("WB.app.live.snapshot.joint_confirmed === true")
+        and page.js("window.__api.filter(r => r.m === 'POST').length") == 0,
+        page.js("JSON.stringify(window.__api.filter(r => r.m === 'POST').map(r => r.u))"),
+    )
+    check(
+        "刷新后 Gate B 记录仍在、Gate A 仍为系统判定",
+        page.js("WB.app.live.snapshot.workflow.gates.B.decision") == "approved"
+        and page.js("WB.app.live.snapshot.workflow.gates.A.decided_by") == "system",
+        page.js("JSON.stringify(WB.app.live.snapshot.workflow.gates)"),
+    )
+
+    # "查看阻断原因" must be read-only (FIX1: it used to POST enter-create)
+    page.js("document.querySelector('.wb-stage-item[data-stage=\"CREATE\"]').click()")
+    page.js("(async () => { await new Promise(r => setTimeout(r, 300)); return true; })()")
+    probe_posts = page.js("window.__api.filter(r => r.m === 'POST').length")
+    probe_gets = page.js("window.__api.filter(r => r.m === 'GET').length")
+    page.js("document.querySelector('#btnShowBlockReason').click()")
+    page.js("(async () => { await new Promise(r => setTimeout(r, 1200)); return true; })()")
+    check(
+        "「查看阻断原因」只读：零 POST、只多一次 GET、阶段不变",
+        page.js("window.__api.filter(r => r.m === 'POST').length") == probe_posts
+        and page.js("window.__api.filter(r => r.m === 'GET').length") > probe_gets
+        and page.js("WB.app.live.snapshot.workflow.stage") == "PLAN",
+        page.js("JSON.stringify({stage: WB.app.live.snapshot.workflow.stage,"
+                " banner: document.querySelector('#createGateBText').textContent.trim().slice(0, 40)})"),
+    )
+
+    # enter Create with the version the page is showing
+    page.js("document.querySelector('.wb-stage-item[data-stage=\"PLAN\"]').click()")
+    page.js("(async () => { await new Promise(r => setTimeout(r, 300)); return true; })()")
+    shown_rev = page.js("WB.app.live.snapshot.workflow.plan_revision")
+    page.js("document.querySelector('#btnGateBEnterCreate').click()")
+    page.wait_for("WB.app.live.snapshot.workflow.stage === 'CREATE'", timeout=30, label="entered create")
+    sent = posts(suffix="/enter-create")
+    body = json.loads(sent[0]["b"] or "{}") if sent else {}
+    check(
+        "进入 Create 的请求携带页面所见版本",
+        len(sent) == 1 and body.get("expected_plan_revision") == shown_rev,
+        sent[:1],
+    )
+    check("界面进入 Create", page.js("document.querySelector('#viewCreate').hidden") is False, "")
 
     # ---------- mobile: a collapsed desktop shell must not break the grid ----------
     set_viewport(page, 375, 812)
@@ -689,6 +648,11 @@ def run_checks(base: str) -> int:
         f"cols={cols}, nav={mov['nav']}, main={mov['main']}, vw={mov['vw']}",
     )
     page.js("document.querySelector('.wb-shell').classList.remove('is-ctx-collapsed')")
+
+    # Full browser-side request record (method + url + body), written next to
+    # the report so the "no /gate-b/check, one enter-create" claims are auditable.
+    global API_LOG
+    API_LOG = json.loads(page.js("JSON.stringify(window.__api || [])"))
 
     page.ws.close()
     return 0
@@ -728,7 +692,8 @@ def main() -> int:
     if args.out:
         path = Path(args.out)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"results": RESULTS, "passed": passed, "failed": failed},
+        path.write_text(json.dumps({"results": RESULTS, "passed": passed, "failed": failed,
+                                    "api": API_LOG},
                                    ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"report: {path}")
     return 1 if failed else 0

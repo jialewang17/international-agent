@@ -98,11 +98,9 @@ def _clean_markdown_prefix(line: str) -> str:
         if bullet:
             after_bullet = candidate[bullet.end():]
 
-            if (
-                not after_bullet
-                or after_bullet[0]
-                not in "0123456789$¥￥€£"
-            ):
+            # Preserve ambiguous signs before Unicode digits and .5-style
+            # fractions. A list marker is safer left visible than a lost sign.
+            if not re.match(r"(?:\d|\.\d|[$¥￥€£])", after_bullet):
                 candidate = candidate[bullet.end():]
         candidate = _MD_NUMBERED_RE.sub("", candidate)
         if candidate == cleaned:
@@ -121,7 +119,7 @@ def _is_skippable_text(text: str) -> bool:
     if not stripped:
         return True
     tokens = stripped.split()
-    if tokens and all(token.startswith("#") and len(token) > 1 for token in tokens):
+    if tokens and all(re.fullmatch(r"#\w+", token) for token in tokens):
         return True
     if not any(ch.isalnum() for ch in stripped):
         return True
@@ -142,7 +140,10 @@ def _period_is_boundary(
     next_ch = text[index + 1] if index + 1 < len(text) else ""
 
     # Decimal number such as ``3.14``.
-    if prev_ch.isdigit() and next_ch.isdigit():
+    if next_ch.isdecimal() and (
+        not prev_ch or prev_ch.isdigit() or prev_ch.isspace()
+        or prev_ch in "+-−(<>=≤≥$¥￥€£"
+    ):
         return False
 
     # Bare four-digit year at the start of the sentence, e.g. ``2006. 苏绣...``.

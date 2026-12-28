@@ -6,10 +6,30 @@
 
   const BASE = "/api/story-tasks";
 
-  async function call(method, path, body) {
-    const res = await U.getJSON(BASE + path, { method: method, body: body });
+  async function call(method, path, body, timeout) {
+    const res = await U.getJSON(BASE + path, { method: method, body: body, timeout: timeout });
     if (!res.ok) return { ok: false, error: U.parseError(res) };
-    return { ok: true, data: res.data && res.data.data !== undefined ? res.data.data : res.data };
+    const data = res.data && res.data.data !== undefined ? res.data.data : res.data;
+    const nested = path.endsWith("/plan/generate") || path.endsWith("/feedback");
+    const snap = nested ? data && data.task : data;
+    const wf = snap && snap.workflow;
+    if (!wf || wf.gate_schema_version !== 2 || !wf.gates || Array.isArray(wf.gates) ||
+        typeof wf.gates !== "object" ||
+        Object.keys(wf.gates).some(key => !["A", "B", "C"].includes(key) ||
+          !wf.gates[key] || wf.gates[key].gate !== key) ||
+        (wf.gates.A && wf.gates.A.decided_by !== "system") ||
+        (wf.gates.B && !["human", "user"].includes(wf.gates.B.decided_by))) {
+      return { ok: false, error: { code: "GATE_SCHEMA_MISMATCH",
+        message: "门禁记录与当前工作台版本不一致，请刷新页面并重新读取任务。" } };
+    }
+    return { ok: true, data: data };
+  }
+
+  function planSettings(settings, version) {
+    return Object.assign({}, settings, {
+      platform: U.platformToBackend(settings.platform),
+      expected_plan_revision: version,
+    });
   }
 
   const StoryApi = {
@@ -23,73 +43,51 @@
       return call("GET", "/" + encodeURIComponent(taskId));
     },
 
-    /* POST /plan — accepts an already produced NarrativePlan; it is NOT a planner. */
-    submitPlan: function (taskId, plan) {
-      const payload = {
-        version: Number(plan.version || 0),
-        title: String(plan.title || ""),
-        central_message: String(plan.central_message || ""),
-        selected_angles: plan.selected_angles || [],
-        excluded_angles: plan.excluded_angles || [],
-        sections: (plan.sections || []).map(function (s) {
-          return {
-            title: String(s.title || ""),
-            purpose: String(s.purpose || ""),
-            evidence_ids: s.evidence_ids || [],
-            fact_gaps: s.fact_gaps || [],
-          };
-        }),
-        evidence_gaps: plan.evidence_gaps || [],
-        planning_status: plan.planning_status || "DRAFT",
-      };
-      return call("POST", "/" + encodeURIComponent(taskId) + "/plan", payload);
+    submitPlan: function (taskId, candidateId) {
+      return call("POST", "/" + encodeURIComponent(taskId) + "/plan", { candidate_id: candidateId });
     },
 
-    /* P0-2: POST /plan/generate — real model plan candidates from the
-       attached Ground EvidencePack. Draft proposals only; saving goes
-       through submitPlan. */
-    generatePlanCandidates: function (taskId) {
-      return call("POST", "/" + encodeURIComponent(taskId) + "/plan/generate", {});
+    generatePlanCandidates: function (taskId, settings, version) {
+      return call("POST", "/" + encodeURIComponent(taskId) + "/plan/generate",
+        planSettings(settings, version), 420000);
     },
 
-    /* POST /feedback — records text and invalidates the previous plan only. */
-    sendFeedback: function (taskId, instruction) {
-      return call("POST", "/" + encodeURIComponent(taskId) + "/feedback", { instruction: instruction });
+    sendFeedback: function (taskId, instruction, version) {
+      return call("POST", "/" + encodeURIComponent(taskId) + "/feedback",
+        { instruction: instruction, expected_plan_revision: version }, 240000);
     },
 
-    /* POST /confirm — Gate A joint confirmation (server validates the plan).
-       The UI says "X"; the backend stores the canonical "twitter" id. */
-    confirm: function (taskId, confirmation) {
-      const payload = {
-        audience: String(confirmation.audience || ""),
-        genre: String(confirmation.genre || ""),
-        language: String(confirmation.language || ""),
-        audience_knowledge: confirmation.audience_knowledge || "unknown",
-        platform: U.platformToBackend(confirmation.platform),
-        user_requirements: String(confirmation.user_requirements || ""),
-      };
-      return call("POST", "/" + encodeURIComponent(taskId) + "/confirm", payload);
+    confirm: function (taskId, settings, version) {
+      return call("POST", "/" + encodeURIComponent(taskId) + "/confirm",
+        planSettings(settings, version));
     },
 
-    /* P0-2: POST /{id}/gate-b/check — trigger the trusted Gate B evaluation
+    /* P0-2: POST /{id}/gate-a/check — trigger the trusted Gate A evaluation
        of the CURRENT Plan. Trigger only: the client cannot supply a status.
        A real evaluation can take ~1min, so this call uses a long timeout; if
        it still fails/times out the caller must fall back to GET (the backend
        may have finished anyway) instead of re-POSTing. */
-    gateBCheck: function (taskId) {
-      return U.getJSON(BASE + "/" + encodeURIComponent(taskId) + "/gate-b/check", {
+    checkPlanEvidence: function (taskId) {
+      return U.getJSON(BASE + "/" + encodeURIComponent(taskId) + "/gate-a/check", {
         method: "POST",
         body: {},
         timeout: 130000,
       }).then(function (res) {
         if (!res.ok) return { ok: false, error: U.parseError(res) };
-        return { ok: true, data: res.data && res.data.data !== undefined ? res.data.data : res.data };
+        const result = res.data && res.data.data !== undefined ? res.data.data : res.data;
+        if (!result || result.gate_schema_version !== 2 ||
+            typeof result.gate_a_passed !== "boolean" || "gate_b_passed" in result) {
+          return { ok: false, error: { code: "GATE_SCHEMA_MISMATCH",
+            message: "证据审查结果的门禁版本不匹配，请重新读取任务。" } };
+        }
+        return { ok: true, data: result };
       });
     },
 
-    /* POST /enter-create — server enforces Gate A + trusted Gate B. */
-    enterCreate: function (taskId) {
-      return call("POST", "/" + encodeURIComponent(taskId) + "/enter-create");
+    /* POST /enter-create — server enforces trusted Gate A + Gate B. */
+    enterCreate: function (taskId, version) {
+      return call("POST", "/" + encodeURIComponent(taskId) + "/enter-create",
+        { expected_plan_revision: version });
     },
 
     /* Existing canonical Gate C endpoint is not part of story tasks; exposed for

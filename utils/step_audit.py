@@ -197,7 +197,7 @@ GENERATION_STEPS: Tuple[StepSpec, ...] = (
         evidence=(
             "skills/china-story-generation/references/step-contracts.md::### C06",
             "skills/china-story-generation/SKILL.md::## 2.5 输出前自检（六问）",
-            "api/workflow.py::GATE_STAGE = {\"A\": \"PLAN\", \"B\": \"PLAN\", \"C\": \"REVISE_AUDIT\"}",
+            "api/workflow.py::GATE_STAGE = {EVIDENCE_GATE: \"PLAN\", JOINT_GATE: \"PLAN\", APPROVAL_GATE: \"REVISE_AUDIT\"}",
         ),
     ),
 )

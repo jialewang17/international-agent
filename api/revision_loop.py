@@ -28,7 +28,7 @@ Design constraints this module obeys
 * The highest status this loop can reach is ``READY_FOR_HUMAN_REVIEW``.
   ``APPROVED`` / Gate C / publication are P0.8 and are never produced here.
 * ``RETURN_TO_PART1`` only yields an explicit routing outcome. This module
-  never touches Gate B and never mutates ``WorkflowStateMachine``.
+  never touches the Gate A evidence verdict and never mutates ``WorkflowStateMachine``.
 """
 from __future__ import annotations
 

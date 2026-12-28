@@ -471,6 +471,7 @@ def retrieve_statements(
     categories: List[str],
     limit_per_cat: int = 2,
     query: str = "",
+    *, require_topic_overlap: bool = False,
 ) -> List[Dict[str, str]]:
     """
     混合检索：
@@ -498,14 +499,20 @@ def retrieve_statements(
         if not item.get("statement") or key in seen:
             return
         seen.add(key)
-        out.append(
-            {
-                "category": item.get("category", ""),
-                "statement": item.get("statement", ""),
-                "source": item.get("source", ""),
-                "retrieval": item.get("retrieval", "category"),
-            }
-        )
+        row = {
+            "category": item.get("category", ""),
+            "statement": item.get("statement", ""),
+            "source": item.get("source", ""),
+            "retrieval": item.get("retrieval", "category"),
+        }
+        # Pass original excerpts through to the canonical EvidencePack. They
+        # have no source offset in the KB, so the adapter records them as
+        # offset-less spans instead of inventing start/end positions.
+        for quote_field in ("quote_en", "quote_cn"):
+            quote = item.get(quote_field)
+            if isinstance(quote, str) and quote.strip():
+                row[quote_field] = quote
+        out.append(row)
 
     # --- Chroma 语义 ---
     if q:
@@ -536,23 +543,51 @@ def retrieve_statements(
     # rows for e.g. "苏绣" surface first. Deterministic: ties keep stored order
     # (Python's sort is stable); when there is no query the order is unchanged.
     qtokens = _query_tokens(q)
+    # Story Ground only. Category membership alone is not topical evidence.
+    # Retain the legacy ranking for other callers. Never inject tags as facts.
+    if require_topic_overlap and q:
+        specific = qtokens - {"文化", "中国", "国文", "传统", "介绍", "关于",
+                              "culture", "chinese", "china", "the", "and", "about"}
+        qtokens = specific or qtokens
+        # Cross-language matches can occur only in a quote or tag. Also use
+        # the topic stem of compounds such as 茶文化 and 丝绸文化.
+        for run in re.findall(r"[一-鿿]+", q):
+            stem = re.sub(r"^(?:介绍|关于|中国|传统)+", "", run)
+            stem = re.sub(r"(?:文化|历史|技艺)$", "", stem)
+            if stem:
+                qtokens.add(stem)
+
+    def score(row):
+        if not require_topic_overlap:
+            return _row_overlap_score(row, qtokens)
+        text = " ".join(str(row.get(k) or "") for k in
+                        ("theme", "title", "statement", "quote_en", "quote_cn", "tags")).lower()
+        words = set(re.findall(r"[a-z0-9]+", text))
+        return sum((t in words if t.isascii() else t in text) for t in qtokens)
     for cat in pad_cats:
         items = data.get(cat) or []
         if qtokens:
-            items = sorted(items, key=lambda it: -_row_overlap_score(it, qtokens))
+            items = sorted(items, key=lambda it: -score(it))
         taken = 0
         for it in items:
             if taken >= limit_per_cat:
                 break
+            if require_topic_overlap and q and not score(it):
+                continue
             before = len(out)
-            _add(
-                {
-                    "category": cat,
-                    "statement": it.get("statement", ""),
-                    "source": it.get("source", ""),
-                    "retrieval": "category",
-                }
-            )
+            row = {
+                "category": cat,
+                "statement": it.get("statement", ""),
+                "source": it.get("source", ""),
+                "retrieval": "category",
+            }
+            # Keep original excerpts from the KB entry so the adapter can
+            # create offset-less EvidenceSpans instead of losing the quote.
+            for quote_field in ("quote_en", "quote_cn"):
+                quote = it.get(quote_field)
+                if isinstance(quote, str) and quote.strip():
+                    row[quote_field] = quote
+            _add(row)
             if len(out) > before:
                 taken += 1
 

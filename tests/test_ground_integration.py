@@ -5,7 +5,7 @@ Covers (P0-1 authorization §3):
 2. Same inputs -> deterministic evidence_pack_id.
 3. No retrieval results -> task stays GROUND with truthful gaps, no fake pack.
 4. Forged evidence_pack_id is rejected (attach_ground verifies existence).
-5. Gate B stays NOT_EVALUATED / untouched; Create gates still hold (409).
+5. Gate A stays NOT_EVALUATED / untouched; Create gates still hold (409).
 6. Ground runs without any model API keys.
 7. User materials keep the 用户上传 / 本地库 source-type distinction.
 8. record_ground_failure is GROUND-only and never advances the stage.
@@ -75,7 +75,16 @@ def test_suzhou_ground_returns_real_pack_and_sources(monkeypatch):
     for src in ground["sources"]:
         assert src["uri"].startswith("https://")
         assert src["source_type"] == "本地库"
-    assert all(i["spans"] == [] for i in stored.model_dump()["items"])
+    # Original excerpts that exist in the KB must reach the canonical pack as
+    # offset-less spans; a statement summary must never be used as a quote.
+    items = stored.model_dump()["items"]
+    assert items
+    for item in items:
+        for span in item["spans"]:
+            assert span["source_id"] == item["source_id"]
+            assert span["text"].strip()
+            assert span["start"] is None and span["end"] is None
+            assert span["text"] != item["statement"]
 
     # Security invariants: nothing is evaluated, no gate is touched.
     assert data["workflow"]["evidence_status"] == "NOT_EVALUATED"
@@ -118,11 +127,17 @@ def test_no_results_keeps_ground_with_real_gaps(monkeypatch):
     assert data["ground_gaps"], "must report real gaps"
     assert len(packs) == before                        # nothing stored
 
-    # Plan stays blocked until a real Ground summary exists.
+    # Plan stays blocked until a real Ground summary exists. S1-4C: the plan
+    # entry point is /plan/generate, which refuses outside the PLAN stage…
     task_id = data["task"]["task_id"]
-    plan = client.post("/api/story-tasks/" + task_id + "/plan", json={"title": "草案"})
+    plan = client.post("/api/story-tasks/" + task_id + "/plan/generate", json={
+        "audience": "青年", "genre": "post", "language": "English",
+        "expected_plan_revision": 0})
     assert plan.status_code == 409
-    assert "Ground" in plan.json()["detail"]["reason"]
+    # …and the store itself refuses to persist any Plan without Ground.
+    with pytest.raises(WorkflowError) as exc:
+        service.save_plan(task_id, NarrativePlan(title="草案"))
+    assert "Ground" in str(exc.value)
 
 
 def test_record_ground_failure_is_ground_only_and_never_advances():
@@ -149,7 +164,7 @@ def test_fake_evidence_pack_id_rejected():
     t = service.start(SUZHOU).task.task_id
     with pytest.raises(WorkflowError) as exc:
         service.attach_ground(t, GroundDigest(evidence_pack_id="ep_does_not_exist"))
-    assert exc.value.gate == "B"
+    assert exc.value.gate == "A"
     assert service.machine.get(t).stage == "GROUND"
 
 
@@ -195,23 +210,30 @@ def test_gate_b_untouched_and_create_still_gated(monkeypatch):
     task_id = data["task"]["task_id"]
 
     assert data["workflow"]["evidence_status"] == "NOT_EVALUATED"
-    assert "B" not in data["workflow"]["gates"]
+    assert "A" not in data["workflow"]["gates"]
 
-    # Without Gate A joint confirmation, Create is refused (409, gate A).
+    # Nothing is written by Ground alone: no A, no B, no evidence verdict.
+    assert data["workflow"]["gates"] == {}
+
+    # Create is refused before any review (S1-4C: the evidence-review guard is
+    # now the first gate that fires, and it fails closed).
     r = client.post("/api/story-tasks/" + task_id + "/enter-create")
     assert r.status_code == 409
     assert r.json()["detail"]["gate"] == "A"
 
-    # With Gate A confirmed but no trusted Gate B, Create is still refused.
-    client.post("/api/story-tasks/" + task_id + "/plan",
-                json={"title": "草案", "sections": []})
-    client.post("/api/story-tasks/" + task_id + "/confirm",
-                json={"audience": "青年", "genre": "post", "language": "English"})
-    r = client.post("/api/story-tasks/" + task_id + "/enter-create")
+    # A saved plan alone does NOT unlock the trusted Gate A run: Gate B is a
+    # hard precondition (GATE_B_REQUIRED), so Ground + Plan can never fake A.
+    service.save_plan(task_id, NarrativePlan(title="草案"))
+    r = client.post("/api/story-tasks/" + task_id + "/gate-b/check")
+    assert r.status_code == 409
+    assert r.json()["detail"]["code"] == "GATE_A_REQUIRED"  # v1 wire contract
+    r = client.post("/api/story-tasks/" + task_id + "/gate-a/check")
     assert r.status_code == 409
     assert r.json()["detail"]["gate"] == "B"
+    assert r.json()["detail"]["code"] == "GATE_B_REQUIRED"
     snap = client.get("/api/story-tasks/" + task_id).json()["data"]
     assert snap["workflow"]["evidence_status"] == "NOT_EVALUATED"
+    assert "A" not in snap["workflow"]["gates"]
 
 
 # ---------------------------------------------------------------------------
@@ -264,4 +286,4 @@ def test_six_genres_still_recognized():
             audience="青年", genre=genre, language="English"))
         snap = service.snapshot(t)
         assert snap["task"]["genre"] == genre
-        assert snap["workflow"]["gates"]["A"]["decision"] == "approved"
+        assert snap["workflow"]["gates"]["B"]["decision"] == "approved"

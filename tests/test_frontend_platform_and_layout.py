@@ -1,4 +1,4 @@
-"""Frontend closeout checks: platform vocabulary, mobile shell grid, Gate A copy.
+"""Frontend closeout checks: platform vocabulary, mobile shell grid, Gate B copy.
 
 Three properties are pinned here:
 
@@ -7,7 +7,7 @@ Three properties are pinned here:
    value read back must be turned into the value the UI can render;
 2. a shell collapsed on desktop must not keep its three-column CSS grid after
    the viewport shrinks to one column (mobile);
-3. the Gate A dialog must not promise Create: Gate A alone never opens Create.
+3. the Gate B dialog must not promise Create: Gate B alone never opens Create.
 
 The JS assertions run through Node (skipped when Node is unavailable); the CSS
 and copy assertions are static so they hold in any environment.
@@ -139,7 +139,7 @@ def js_report() -> dict:
         pytest.skip("node is not installed")
     proc = subprocess.run(
         [NODE, "-e", JS_HARNESS],
-        capture_output=True, text=True, timeout=120,
+        capture_output=True, text=True, encoding="utf-8", timeout=120,
         env={**os.environ, "WB_JS_DIR": str(JS_DIR)},
     )
     assert proc.returncode == 0, proc.stderr[-2000:]
@@ -206,7 +206,11 @@ def test_platform_mapping_is_used_by_every_seam():
         assert name + ":" in utils, name
 
     story_api = (JS_DIR / "story-api.js").read_text(encoding="utf-8")
-    assert "platform: U.platformToBackend(confirmation.platform)" in story_api
+    # S1-4C: the same seam now feeds generate/confirm from the settings object.
+    assert re.search(
+        r"platform: U\.platformToBackend\((?:confirmation|settings)\.platform\)",
+        story_api,
+    )
 
     for rel in ["generation-adapter.js", "evaluation-adapter.js"]:
         src = (JS_DIR / rel).read_text(encoding="utf-8")
@@ -258,7 +262,7 @@ def test_collapsed_context_panel_keeps_two_columns_on_tablet():
     assert "0;" not in match.group(0).split("grid-template-columns:")[1]
 
 
-# ---------- 3. Gate A copy ----------
+# ---------- 3. Gate B copy ----------
 
 def test_gate_a_dialog_does_not_promise_create():
     html = (FRONTEND / "workbench.html").read_text(encoding="utf-8")
@@ -266,17 +270,25 @@ def test_gate_a_dialog_does_not_promise_create():
     button = re.search(r'id="btnSubmitConfirm"[^>]*>([^<]+)<', html)
     assert button, "submit button not found"
     label = button.group(1)
-    assert "Gate A" in label
+    assert "Gate B" in label
     assert "进入 Create" not in label
     assert "联合" in label
 
 
-def test_gate_a_dialog_states_that_gate_b_is_still_required():
+def test_gate_a_dialog_states_what_confirmation_binds():
+    """S1-4C: the evidence review runs BEFORE the candidates are shown, so the
+    dialog must say what Gate B binds — and must promise nothing else."""
     html = (FRONTEND / "workbench.html").read_text(encoding="utf-8")
     note = re.search(r'id="confirmGateBNote"[^>]*>([^<]+)<', html)
-    assert note, "the dialog must explain what Gate A does not open"
+    assert note, "the dialog must explain what Gate B does and does not do"
     text = note.group(1)
-    assert "Gate B" in text
-    assert "Create" in text
-    # …and it must not claim the frontend can decide Gate B.
-    assert "不会代替" in text or "可信评估器" in text
+    # it binds the current task settings to the already-reviewed plan…
+    assert "本次确认将绑定当前任务设置" in text
+    assert "已通过证据检查的方案" in text
+    # …and it must not promise an automatic Gate A run or a Create unlock
+    assert "自动运行" not in text
+    assert "进入 Create" not in text
+    # the frontend still never claims the verdict: that disclaimer lives on the
+    # Gate A panel and the Create blocker, and must survive
+    assert "证据支持检查不等于原始网页事实已独立核验" in html
+    assert "前端不会写入或伪造 Gate A 状态" in html

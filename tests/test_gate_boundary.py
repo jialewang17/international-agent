@@ -2,13 +2,13 @@
 
 ``StorySessionStore.enter_create`` performs a cheap ``joint_confirmed`` check
 and then delegates to ``WorkflowStateMachine.advance``, whose ``_require_ready``
-is the single authoritative gate check (Gate A pass + current plan revision,
-Gate B pass + SUFFICIENT + current revision).
+is the single authoritative gate check (Gate B joint confirmation for the current
+plan revision, Gate A evidence SUFFICIENT for the current plan revision).
 
 These tests pin that delegation so a future refactor cannot:
 
-* stop checking Gate B on the Create edge;
-* accept a Gate B verdict that belongs to an older plan revision;
+* stop checking Gate A evidence on the Create edge;
+* accept a Gate A evidence verdict that belongs to an older plan revision;
 * leave the workflow at CREATE after a refused transition.
 
 No model calls and no network: the trusted evidence write is the same
@@ -36,7 +36,7 @@ def _store() -> tuple[StorySessionStore, EvidencePackStore]:
 
 
 def _confirmed_plan(store: StorySessionStore, packs: EvidencePackStore) -> tuple[str, str]:
-    """Session at PLAN with a saved plan and Gate A confirmed (no Gate B yet)."""
+    """Session at PLAN with a saved plan and Gate B (joint) confirmed, no Gate A evidence yet."""
     session = store.start("苏绣")
     task_id = session.task.task_id
     pack = build_evidence_pack([
@@ -67,20 +67,20 @@ def _confirmed_plan(store: StorySessionStore, packs: EvidencePackStore) -> tuple
     return task_id, pack.evidence_pack_id
 
 
-def test_enter_create_requires_gate_b_even_after_gate_a():
+def test_enter_create_requires_gate_a_evidence_even_after_gate_b():
     store, packs = _store()
     task_id, _pack_id = _confirmed_plan(store, packs)
 
     with pytest.raises(WorkflowError) as exc:
         store.enter_create(task_id)
 
-    assert exc.value.gate == "B"
+    assert exc.value.gate == "A"
     # A refused transition leaves the workflow untouched.
     assert store.machine.get(task_id).stage == "PLAN"
     assert store.get(task_id).joint_confirmed is True
 
 
-def test_state_machine_refuses_direct_create_without_gate_b():
+def test_state_machine_refuses_direct_create_without_gate_a():
     """Bypassing ``enter_create`` must not bypass the gate either."""
     store, packs = _store()
     task_id, _pack_id = _confirmed_plan(store, packs)
@@ -88,11 +88,11 @@ def test_state_machine_refuses_direct_create_without_gate_b():
     with pytest.raises(WorkflowError) as exc:
         store.machine.advance(task_id, "CREATE")
 
-    assert exc.value.gate == "B"
+    assert exc.value.gate == "A"
     assert store.machine.get(task_id).stage == "PLAN"
 
 
-def test_gate_b_verdict_for_older_revision_does_not_unlock_create():
+def test_gate_a_verdict_for_older_revision_does_not_unlock_create():
     store, packs = _store()
     task_id, pack_id = _confirmed_plan(store, packs)
     state = store.machine.get(task_id)
@@ -106,7 +106,7 @@ def test_gate_b_verdict_for_older_revision_does_not_unlock_create():
         expected_evidence_pack_id=pack_id,
     )
 
-    # A new plan revision invalidates the old verdict and Gate A.
+    # A new plan revision invalidates the old evidence verdict (Gate A).
     pack = packs.get(pack_id)
     store.save_plan(
         task_id,
@@ -118,7 +118,7 @@ def test_gate_b_verdict_for_older_revision_does_not_unlock_create():
     )
     assert store.machine.get(task_id).plan_revision == first_revision + 1
 
-    # Gate A is re-confirmed for the new revision, Gate B is still stale.
+    # Gate B (joint) is re-confirmed for the new revision, Gate A (evidence) is still stale.
     store.confirm(
         task_id,
         JointConfirmation(audience="青年", genre="post", language="English"),
@@ -127,11 +127,11 @@ def test_gate_b_verdict_for_older_revision_does_not_unlock_create():
     with pytest.raises(WorkflowError) as exc:
         store.enter_create(task_id)
 
-    assert exc.value.gate == "B"
+    assert exc.value.gate == "A"
     assert store.machine.get(task_id).stage == "PLAN"
 
 
-def test_enter_create_succeeds_when_gate_b_is_current():
+def test_enter_create_succeeds_when_gate_a_evidence_is_current():
     store, packs = _store()
     task_id, pack_id = _confirmed_plan(store, packs)
     revision = store.machine.get(task_id).plan_revision

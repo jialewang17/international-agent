@@ -85,8 +85,8 @@ def _story_task(*, gates="", genre=None, language=None):
     """Create a real Story Task and advance the shared state machine.
 
     ``gates=""``  -> PLAN, nothing decided.
-    ``gates="A"`` -> PLAN, revision 1, Gate A passed, Gate B untouched.
-    ``gates="AB"``-> as above plus trusted SUFFICIENT evidence, at CREATE.
+    ``gates="A"`` -> PLAN, revision 1, Gate B (joint confirmation) passed, Gate A untouched.
+    ``gates="AB"``-> as above plus trusted SUFFICIENT evidence (Gate A), at CREATE.
     """
     session = story_session_store.start("苏绣")
     task_id = session.task.task_id
@@ -101,7 +101,7 @@ def _story_task(*, gates="", genre=None, language=None):
         workflow_state_machine.allow_joint_confirmation(task_id)
         workflow_state_machine.decide_gate(
             task_id,
-            GateDecision(gate="A", decision="passed", decided_by="human"),
+            GateDecision(gate="B", decision="passed", decided_by="human"),
         )
     if gates == "AB":
         workflow_state_machine.set_evidence_status(task_id, "SUFFICIENT", "test evidence")
@@ -183,10 +183,10 @@ def test_story_task_without_gate_a_is_rejected(env):
     assert env["versions"].get_history(task_id) == []
 
 
-def test_story_task_with_missing_gate_b_is_rejected(env):
+def test_story_task_with_missing_gate_a_is_rejected(env):
     task_id = _story_task(gates="AB")
     # Simulate a server-side trusted-evidence verdict that is no longer there.
-    workflow_state_machine.get(task_id).gates.pop("B")
+    workflow_state_machine.get(task_id).gates.pop("A")
 
     resp = env["client"].post(
         "/api/posts/generate",
@@ -194,7 +194,7 @@ def test_story_task_with_missing_gate_b_is_rejected(env):
     )
 
     assert resp.status_code == 409
-    assert resp.json()["detail"]["gate"] == "B"
+    assert resp.json()["detail"]["gate"] == "A"
     assert env["calls"] == []
     assert env["versions"].get_history(task_id) == []
 
@@ -210,11 +210,11 @@ def test_stale_evidence_revision_is_rejected(env):
     )
 
     assert resp.status_code == 409
-    assert resp.json()["detail"]["gate"] == "B"
+    assert resp.json()["detail"]["gate"] == "A"
     assert env["calls"] == []
 
 
-def test_story_task_with_passed_gates_is_refused_not_faked(env):
+def test_formal_story_task_with_missing_context_is_refused_not_faked(env):
     task_id = _story_task(gates="AB", genre="post", language="English")
 
     resp = env["client"].post(
@@ -229,7 +229,7 @@ def test_story_task_with_passed_gates_is_refused_not_faked(env):
 
     assert resp.status_code == 409
     detail = resp.json()["detail"]
-    assert detail["code"] == "GENERATION_NOT_WIRED"
+    assert detail["code"] == "PLAN_MISSING"
     assert detail["gate"] == "create"
 
     # Refused, not faked: nothing generated and nothing persisted.
@@ -253,6 +253,6 @@ def test_confirmed_task_parameter_mismatch_is_rejected(env):
     )
 
     assert resp.status_code == 409
-    assert resp.json()["detail"]["gate"] == "A"
+    assert resp.json()["detail"]["gate"] == "B"
     assert env["calls"] == []
     assert env["versions"].get_history(task_id) == []

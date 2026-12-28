@@ -3,7 +3,7 @@
 Two generation surfaces coexist during the transition:
 
 * ``/api/story-tasks`` — the formal six-stage flow (Define → Ground → Plan →
-  Gate A/B). Create is not wired yet, so it fails closed with 409.
+  Gate A/B → Create). The server validates both gates for the current revision.
 * ``/api/posts/generate`` — the legacy single-shot composer. It does NOT consume
   the confirmed NarrativePlan or the Ground EvidencePack, so its output is an
   independent draft, never Gate-A/B-approved content.
@@ -21,6 +21,10 @@ import os
 import re
 import sys
 from dataclasses import asdict
+from hashlib import sha256
+from threading import RLock, Lock
+from contextlib import contextmanager
+from weakref import WeakValueDictionary
 from uuid import uuid4
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -35,6 +39,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from api.gate_contract import APPROVAL_GATE, EVIDENCE_GATE, GATE_SCHEMA_VERSION, JOINT_GATE
 from api.schemas import (  # noqa: E402
     ApprovalRequest,
     EvidenceRequest,
@@ -50,11 +55,31 @@ from api.human_review import HumanReviewStore  # noqa: E402
 from api.evidence_store import EvidencePackStore, EvidenceStoreError  # noqa: E402
 from api.claim_extraction import DeterministicClaimExtractor
 from api.claim_store import ClaimStore, ClaimStoreError
+from api.generation_audit_store import GenerationAuditStore
 from api.evaluation import evaluate_content_version
-from api.evaluation_store import EvaluationResultStore
+from api.evaluation_store import (
+    EvaluationAuditStore,
+    EvaluationResultStore,
+    EvaluationStoreError,
+)
+from api.revision_store import RevisionRecordStore
+from api.formal_evaluation import (
+    FormalEvaluationError,
+    default_evaluation_judges,
+    evaluate_formal_content_version,
+)
+from api.fact_lock import FactLockStore, FactLockError
+from api.fact_lock_binding import try_build_initial_lock, build_fact_lock
 from api.coverage_service import (
     CoverageIntegrityError,
     inspect_canonical_coverage,
+)
+from api.formal_claim_association import (
+    FormalClaimAssociationError,
+    is_formal_content_version,
+    prepare_formal_evaluation_input,
+    read_formal_claim_association,
+    resolve_formal_evaluation_context,
 )
 from api.versioning import ContentVersionStore, VersioningError  # noqa: E402
 from api.workflow import workflow_state_machine, WorkflowError  # noqa: E402
@@ -81,7 +106,29 @@ human_review_store = HumanReviewStore()
 evidence_pack_store = EvidencePackStore()
 claim_store = ClaimStore()
 claim_extractor = DeterministicClaimExtractor()
+generation_audit_store = GenerationAuditStore()
 evaluation_result_store = EvaluationResultStore()
+evaluation_audit_store = EvaluationAuditStore()
+revision_record_store = RevisionRecordStore()
+# S1-5B: immutable per-evaluation fact locks. Written only inside the existing
+# evaluation commit / revision commit boundaries, never by a request body.
+fact_lock_store = FactLockStore()
+# Injectable judge provider: returns (part1_semantic_judge, part3_content_judge).
+# Default only enables real model judges when EVALUATION_ENABLE_LIVE=1.
+evaluation_judge_provider = default_evaluation_judges
+
+
+def default_revision_generator():
+    """S1-4A live gate: no revision model is created unless explicitly enabled."""
+    if os.environ.get("REVISION_ENABLE_LIVE") != "1":
+        return None
+    from model.factory import get_text_generation_model
+
+    return get_text_generation_model()
+
+
+# Injectable revision generator provider (tests replace with Mock/Fake models).
+revision_generator_provider = default_revision_generator
 
 # --- P0-1 Ground wiring -----------------------------------------------------
 # The Story Task flow and the generation path must see the SAME canonical
@@ -90,6 +137,8 @@ evaluation_result_store = EvaluationResultStore()
 # evidence_pack_id existence instead of trusting bare strings.
 story_router_module.bind_evidence_pack_store(evidence_pack_store)
 story_session_store.bind_evidence_pack_store(evidence_pack_store)
+story_router_module.bind_formal_create_dependencies(
+    content_version_store, claim_store, claim_extractor, generation_audit_store)
 
 PRESET_CHIPS = [
     {"label": "光伏羊通稿", "theme": "新闻通稿：青海塔拉滩光伏羊——牧光互补与治沙增收", "scene": "post"},
@@ -131,10 +180,13 @@ META = {
         {"id": "REVISE_AUDIT", "label": "Revise & Audit", "hard": False},
         {"id": "APPROVE", "label": "Approve", "hard": False},
     ],
+    "gate_schema_version": GATE_SCHEMA_VERSION,
     "gates": [
-        {"id": "A", "label": "Joint Task + Plan Confirmation", "after": "PLAN", "hard": True},
-        {"id": "B", "label": "Plan Evidence Check", "after": "PLAN", "hard": True, "exception_only": True},
-        {"id": "C", "label": "Final Approval", "after": "APPROVE", "hard": True},
+        {"id": EVIDENCE_GATE, "role": "evidence_sufficiency", "label": "Evidence Sufficiency",
+         "stage": "PLAN", "phase": "before_candidate_display", "hard": True},
+        {"id": JOINT_GATE, "role": "joint_confirmation", "label": "Joint Task + Plan Confirmation",
+         "stage": "PLAN", "after": "PLAN", "phase": "after_selection", "hard": True},
+        {"id": APPROVAL_GATE, "role": "final_approval", "label": "Final Approval", "after": "APPROVE", "hard": True},
     ],
     "genres": [
         {"id": "", "label": "自动识别"},
@@ -312,10 +364,14 @@ def start_workflow(task_id: str):
 
 
 @app.post("/api/workflow/{task_id}/gate")
-def decide_workflow_gate(task_id: str, decision: GateDecision):
+def decide_workflow_gate(task_id: str, decision: GateDecision, gate_schema_version: str = ""):
     try:
-        if story_session_store.exists(task_id) and decision.gate.upper() in {"A", "B", "C"}:
+        gate = decision.gate.strip().upper()
+        if story_session_store.exists(task_id) and gate in {EVIDENCE_GATE, JOINT_GATE, APPROVAL_GATE}:
             raise WorkflowError(decision.gate, "Use story task joint confirmation / trusted evaluation / canonical approval")
+        # An unversioned B from a v1 client must never become a confirmation.
+        if gate in {EVIDENCE_GATE, JOINT_GATE} and gate_schema_version != str(GATE_SCHEMA_VERSION):
+            raise WorkflowError("schema", "A/B writes require gate_schema_version=2")
         state = workflow_state_machine.decide_gate(task_id, decision)
         return {"ok": True, "data": state.__dict__}
     except (KeyError, WorkflowError) as exc:
@@ -363,31 +419,27 @@ def _is_known_task(task_id: str) -> bool:
 def _assert_confirmed_task_matches(payload: dict, confirmed) -> None:
     """Reject a request that contradicts the confirmed Story Task context."""
     if str(payload.get("genre") or "") != confirmed.genre:
-        raise WorkflowError("A", "genre conflicts with the confirmed task")
+        raise WorkflowError(JOINT_GATE, "genre conflicts with the confirmed task")
     if str(payload.get("language") or "") != confirmed.language:
-        raise WorkflowError("A", "language conflicts with the confirmed task")
+        raise WorkflowError(JOINT_GATE, "language conflicts with the confirmed task")
     if str(payload.get("theme") or "").strip() != confirmed.topic.strip():
-        raise WorkflowError("A", "theme conflicts with the confirmed task")
+        raise WorkflowError(JOINT_GATE, "theme conflicts with the confirmed task")
     if confirmed.platform and str(payload.get("platform") or "") != confirmed.platform:
-        raise WorkflowError("A", "platform conflicts with the confirmed task")
+        raise WorkflowError(JOINT_GATE, "platform conflicts with the confirmed task")
     user_materials = str(payload.get("user_materials") or "")
     if user_materials and user_materials != confirmed.user_materials:
-        raise WorkflowError("A", "user materials differ from the submitted materials")
+        raise WorkflowError(JOINT_GATE, "user materials differ from the submitted materials")
 
 
-def _bind_generation_task(payload: dict, task_id: str) -> None:
-    """Validate an explicit ``task_id`` before any model call or store write.
+def _bind_generation_task(payload: dict, task_id: str) -> bool:
+    """Validate an explicit task_id; return True for a formal Story Task.
 
-    * unknown id -> 404 (never a silently created ContentVersion),
-    * legacy workflow task / already-generated task -> unchanged behaviour,
-    * real Story Task -> gate checks, then a 409 stating that the formal
-      generation seam is not wired. Even with Gate A/B satisfied, the legacy
-      composer does not consume the confirmed NarrativePlan or the Ground
-      EvidencePack, so writing a version here would bind content to the wrong
-      evidence. Nothing is generated and nothing is persisted in that case.
+    Legacy tasks keep the historical independent-generation path. A real
+    Story Task is routed to formal Create only after confirmed-parameter and
+    Gate checks; the legacy composer is never invoked for it.
     """
     if not task_id:
-        return
+        return False
     if not _is_known_task(task_id):
         raise _task_binding_error(
             404,
@@ -396,18 +448,10 @@ def _bind_generation_task(payload: dict, task_id: str) -> None:
             "TASK_NOT_FOUND",
         )
     if not story_session_store.exists(task_id):
-        # Legacy workflow task, or a task this endpoint already owns: keep the
-        # historical "join an existing task" behaviour byte-for-byte.
-        return
+        return False
     workflow_state_machine.assert_create_ready(task_id)
     _assert_confirmed_task_matches(payload, story_session_store.get(task_id).task)
-    raise _task_binding_error(
-        409,
-        "create",
-        "正式 Story Task Generation 尚未接入：旧生成链路不消费已确认的 "
-        "Narrative Plan 与 Ground EvidencePack，因此不写入内容版本。",
-        "GENERATION_NOT_WIRED",
-    )
+    return True
 
 
 def _build_generation_payload(body: PostGenerateRequest) -> tuple[dict, str]:
@@ -456,7 +500,28 @@ def generate_post(body: PostGenerateRequest):
         from tools.story_post_gen import run_story_post_generation
 
         # Fail closed before the model call and before any store write.
-        _bind_generation_task(payload, requested_task_id)
+        is_formal = _bind_generation_task(payload, requested_task_id)
+        if is_formal:
+            from api.create_service import ContentMasterError, CreateContextError, create_formal_task
+
+            try:
+                data = create_formal_task(
+                    requested_task_id,
+                    session_store=story_session_store,
+                    version_store=content_version_store,
+                    claim_store=claim_store,
+                    claim_extractor=claim_extractor,
+                    audit_store=generation_audit_store,
+                )
+                return {"ok": True, "data": data}
+            except (ContentMasterError, CreateContextError) as exc:
+                detail = {"gate": "create", "code": exc.code, "reason": exc.reason}
+                if getattr(exc, "diagnostic_id", None):
+                    detail["diagnostic_id"] = exc.diagnostic_id
+                raise HTTPException(
+                    status_code=story_router_module._formal_http_status(exc.code),
+                    detail=detail,
+                ) from exc
 
         result = run_story_post_generation(**payload)
 
@@ -558,10 +623,261 @@ class EvaluationRunRequest(BaseModel):
 
     content_version_id: str
     task_id: str = ""
+    expected_content_sha256: str = ""
+
+
+# --- S1-5A: explicit evaluation entry consistency + atomic evaluation writes --
+# A formal revision child version is evaluated exactly once by the revision
+# pipeline, which supplies the plan-derived protected-fact list (S1-4A/S1-4B).
+# The ordinary explicit endpoint does not pass that list, so re-running
+# it on the same child can only produce a second, protection-less result. The
+# child is therefore reported as already bound instead of being re-evaluated.
+#
+# ``EVALUATION_WRITE_LOCK`` makes "result + audit" one observable unit for the
+# in-process stores. It is never held while a model judge runs.
+EVALUATION_WRITE_LOCK = RLock()
+
+# Pending revision evaluations are internal to that operation until its
+# final record succeeds or the operation has finished rolling back.
+_pending_revision_evaluations = set()
+
+
+def _require_committed_evaluation(evaluation_id):
+    # Caller holds EVALUATION_WRITE_LOCK while checking and reading.
+    if evaluation_id in _pending_revision_evaluations:
+        raise HTTPException(status_code=404, detail="evaluation not found")
+
+
+@contextmanager
+def _revision_write_scope():
+    owned = set()
+
+    def register(key):
+        with EVALUATION_WRITE_LOCK:
+            if (key in _pending_revision_evaluations
+                    or evaluation_result_store.get(key) is not None
+                    or evaluation_audit_store.get(key) is not None):
+                raise EvaluationStoreError("revision evaluation identity collision")
+            owned.add(key)
+            _pending_revision_evaluations.add(key)
+
+    try:
+        yield register
+    finally:
+        with EVALUATION_WRITE_LOCK:
+            _pending_revision_evaluations.difference_update(owned)
+
+
+
+class RevisionEvaluationBindingError(Exception):
+    """Bound revision provenance is present but incomplete or contradictory."""
+
+    def __init__(self, code: str, reason: str):
+        super().__init__(reason)
+        self.code = code
+        self.reason = reason
+
+
+def bound_revision_evaluation_id(version):
+    """Classify a formal target without deriving lineage from master_ref."""
+    if version.content_role != "target":
+        return None
+    parent_id = version.parent_version_id
+    source_id = version.revision_of_evaluation_id
+    meta = version.revision_metadata
+    if parent_id is None and source_id is None and meta is None:
+        return None
+
+    def incomplete(reason):
+        raise RevisionEvaluationBindingError("REVISION_SOURCE_INCOMPLETE", reason)
+
+    if not isinstance(meta, dict):
+        incomplete("revision metadata is missing")
+    revision_id = meta.get("revision_id")
+    bound_id = meta.get("new_evaluation_id")
+    ids = (parent_id, source_id, revision_id, bound_id)
+    if not all(isinstance(key, str) and key.strip() and key == key.strip() for key in ids):
+        incomplete("revision references are incomplete")
+    if (source_id != meta.get("source_evaluation_id") or source_id == bound_id
+            or parent_id == version.content_version_id):
+        incomplete("revision references disagree")
+    try:
+        parent = content_version_store.get_version(parent_id)
+    except VersioningError:
+        incomplete("revision parent is missing")
+    if parent.task_id != version.task_id or parent.content_role != "target":
+        incomplete("invalid revision parent")
+
+    # A multi-round record's top-level evaluation may belong to a later child.
+    record = revision_record_store.get(revision_id)
+    if (not record or record.get("revision_id") != revision_id
+            or record.get("task_id") != version.task_id
+            or not isinstance(record.get("iterations"), list)):
+        incomplete("revision record is unavailable")
+    rows = [row for row in record["iterations"] if isinstance(row, dict)
+            and row.get("new_version_id") == version.content_version_id]
+    if len(rows) != 1:
+        incomplete("revision child has no unique iteration")
+    row = rows[0]
+    if (type(meta.get("iteration")) is not int or meta["iteration"] < 1
+            or row.get("iteration") != meta["iteration"]
+            or row.get("base_version_id") != parent_id
+            or row.get("source_evaluation_id") != source_id
+            or row.get("new_evaluation_id") != bound_id):
+        incomplete("revision iteration disagrees with version")
+
+    with EVALUATION_WRITE_LOCK:
+        source = evaluation_result_store.get(source_id)
+        bound = evaluation_result_store.get(bound_id)
+        audit = evaluation_audit_store.get(bound_id)
+    for result, key, item in ((source, source_id, parent), (bound, bound_id, version)):
+        if (result is None or result.evaluation_id != key or result.task_id != item.task_id
+                or result.content_version_id != item.content_version_id
+                or result.content_sha256 != sha256(item.content.encode("utf-8")).hexdigest()):
+            incomplete("evaluation does not match its version")
+    part1 = audit.get("part1") if isinstance(audit, dict) else None
+    if (not isinstance(part1, dict)
+            or part1.get("content_version_id") != version.content_version_id
+            or part1.get("task_id") != version.task_id
+            or part1.get("content_sha256") != bound.content_sha256
+            or part1.get("status") not in {"BLOCKED", "PASS"}
+            or part1.get("status") != row.get("part1_status")
+            or part1.get("protected_fact_status") != row.get("protected_fact_status")
+            or bound.status != row.get("new_evaluation_status")):
+        incomplete("revision evaluation and audit disagree")
+    return bound_id, revision_id
+
+
+def commit_formal_evaluation(evaluation_id: str, outcome, fact_lock=None):
+    """Persist one evaluation result and its audit as a single unit.
+
+    Failure removes only the objects created by this call, so a failed write can
+    never leave a result without its audit (or the reverse). S1-5B adds the fact
+    lock to the same unit: a result, its audit and its lock are written and
+    rolled back together.
+    """
+    undo = []
+
+    def _rollback() -> None:
+        for rollback in reversed(undo):
+            try:
+                rollback()
+            except Exception as rollback_exc:  # noqa: BLE001
+                log_exception(logger, "evaluation write rollback", rollback_exc)
+
+    try:
+        with EVALUATION_WRITE_LOCK:
+            try:
+                if evaluation_id in _pending_revision_evaluations:
+                    raise EvaluationStoreError("evaluation identity collision")
+                if outcome.result.evaluation_id != evaluation_id:
+                    raise EvaluationStoreError("evaluation identity mismatch")
+                undo.append(evaluation_result_store.put_new_tracked(outcome.result))
+                undo.append(
+                    evaluation_audit_store.put_new_tracked(
+                        evaluation_id,
+                        {
+                            "part1": asdict(outcome.part1),
+                            "step_audit": outcome.step_audit,
+                            "judge_execution": outcome.judge_execution,
+                            "trusted_context": outcome.trusted_context,
+                        },
+                    )
+                )
+                if fact_lock is not None:
+                    fact_lock_store.register_write(fact_lock, undo)
+            except Exception:
+                # Keep GET outside the entire rollback, including undo callbacks.
+                _rollback()
+                raise
+    except FactLockError as exc:
+        log_exception(logger, "POST /api/evaluations/run fact lock", exc)
+        raise HTTPException(status_code=409, detail={
+            "gate": "evaluation", "code": exc.code,
+            "reason": "the version cannot accept another fact lock",
+        }) from exc
+    except EvaluationStoreError as exc:
+        log_exception(logger, "POST /api/evaluations/run persistence", exc)
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "gate": "evaluation",
+                "code": "EVALUATION_WRITE_CONFLICT",
+                "reason": "evaluation result or audit was rejected by the store",
+            },
+        ) from exc
+    except Exception as exc:  # noqa: BLE001
+        log_exception(logger, "POST /api/evaluations/run persistence", exc)
+        raise HTTPException(
+            status_code=500,
+            detail={
+                "gate": "evaluation",
+                "code": "EVALUATION_WRITE_FAILED",
+                "reason": "evaluation result or audit could not be persisted",
+            },
+        ) from exc
+
+
+# One in-process lane per version, independent of the short commit lock.
+# Waiting callers re-resolve trusted inputs after acquiring their lane.
+_draft_lanes = WeakValueDictionary()
+_draft_lane_guard = Lock()
+
+
+@contextmanager
+def _draft_lane(version_id):
+    with _draft_lane_guard:
+        lane = _draft_lanes.get(version_id)
+        if lane is None:
+            lane = Lock()
+            _draft_lanes[version_id] = lane
+    with lane:
+        yield
+
+
+def _reuse_initial_evaluation(version, prepared, formal_pack):
+    """Reuse a successful initial evaluation only with its complete, matching audit."""
+    if version.content_role != "target":
+        return None
+    with EVALUATION_WRITE_LOCK:
+        lock = fact_lock_store.for_version(version.content_version_id)
+        if lock is None:
+            return None
+        eid = lock.identity.evaluation_id
+        result = evaluation_result_store.get(eid)
+        audit = evaluation_audit_store.get(eid)
+    try:
+        if not isinstance(audit, dict) or audit.get("part1") is None:
+            raise FactLockError("missing audit")
+        checked = build_fact_lock(
+            version=version, evaluation=result, part1=audit["part1"],
+            evidence_pack=formal_pack,
+        )
+        if checked != lock:
+            raise FactLockError("stale version, evidence or audit")
+    except FactLockError as exc:
+        raise HTTPException(status_code=409, detail={
+            "gate": "evaluation", "code": "FACT_LOCK_REVALIDATION_REQUIRED",
+            "reason": "the saved evaluation cannot be reused in the current context",
+        }) from exc
+    return {
+        "ok": True, "data": result.model_dump(mode="json"),
+        "evaluation_input": asdict(prepared),
+        "part1": audit["part1"], "step_audit": audit.get("step_audit"),
+        "judge_execution": audit.get("judge_execution"),
+        "trusted_context": audit.get("trusted_context"),
+        "fact_lock": lock.to_snapshot(),
+    }
 
 
 @app.post("/api/evaluations/run")
 def run_evaluation(body: EvaluationRunRequest):
+    """Resolve same-version concurrent POSTs in order, with no global model lock."""
+    with _draft_lane(body.content_version_id.strip()):
+        return _run_evaluation_once(body)
+
+
+def _run_evaluation_once(body: EvaluationRunRequest):
     """Explicit evaluation using canonical in-memory store snapshots."""
 
     version_id = body.content_version_id.strip()
@@ -595,6 +911,148 @@ def run_evaluation(body: EvaluationRunRequest):
             status_code=409,
             detail="task_id does not match canonical content version",
         )
+
+    # S1-2: formal master/target versions resolve a trusted evaluation input
+    # (version + master/target link + Claim snapshots + canonical pack +
+    # candidate association) before any deterministic Part 1 adapter runs.
+    # No Judge, no fabricated scores, no Store mutation here.
+    if is_formal_content_version(version):
+        try:
+            prepared, formal_claims, formal_pack = (
+                resolve_formal_evaluation_context(
+                    version_id,
+                    version_store=content_version_store,
+                    claim_store=claim_store,
+                    evidence_pack_store=evidence_pack_store,
+                    task_id=requested_task_id,
+                    expected_content_sha256=body.expected_content_sha256,
+                )
+            )
+        except FormalClaimAssociationError as exc:
+            raise HTTPException(
+                status_code=404 if exc.code == "VERSION_NOT_FOUND" else 409,
+                detail=f"{exc.code}: {exc.reason}",
+            ) from exc
+        # S1-5A: a formal revision child already owns the evaluation produced by
+        # the revision pipeline, which is the only place the plan-derived
+        # protected-fact list exists. Re-running the explicit endpoint would
+        # judge the same version again without that protection, so refuse before
+        # any judge provider is called and before anything is written.
+        try:
+            bound = bound_revision_evaluation_id(version)
+        except RevisionEvaluationBindingError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "gate": "evaluation",
+                    "code": exc.code,
+                    "reason": exc.reason,
+                },
+            ) from exc
+        if bound is not None:
+            bound_evaluation_id, bound_revision_id = bound
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "gate": "evaluation",
+                    "code": "REVISION_EVALUATION_BOUND",
+                    "reason": (
+                        "this revision version already has its bound formal "
+                        "evaluation; re-running the explicit endpoint would "
+                        "drop the protected-fact context"
+                    ),
+                    "evaluation_id": bound_evaluation_id,
+                    "revision_id": bound_revision_id,
+                    "hint": (
+                        "read the bound result with "
+                        "GET /api/evaluations/{evaluation_id}"
+                    ),
+                },
+            )
+        saved = _reuse_initial_evaluation(version, prepared, formal_pack)
+        if saved is not None:
+            return saved
+        evaluation_id = str(uuid4())
+        try:
+            semantic_judge, content_judge = evaluation_judge_provider()
+        except Exception as exc:
+            log_exception(logger, "POST /api/evaluations/run judges", exc)
+            raise HTTPException(
+                status_code=503,
+                detail={"gate": "evaluation", "code": "EVALUATION_JUDGE_UNAVAILABLE",
+                        "reason": "evaluation judge provider failed"},
+            ) from exc
+        try:
+            outcome = evaluate_formal_content_version(
+                formal_input=prepared,
+                claims=formal_claims,
+                evidence_pack=formal_pack,
+                version_store=content_version_store,
+                session_store=story_session_store,
+                evaluation_id=evaluation_id,
+                semantic_judge=semantic_judge,
+                judge=content_judge,
+            )
+        except FormalEvaluationError as exc:
+            status_code = (
+                503
+                if exc.code in {
+                    "MODEL_UNAVAILABLE",
+                    "EVALUATION_MODEL_FAILED",
+                }
+                else 409
+            )
+            detail = {
+                "gate": "evaluation",
+                "code": exc.code,
+                "reason": exc.reason,
+            }
+            if exc.diagnostic_id:
+                detail["diagnostic_id"] = exc.diagnostic_id
+            if exc.step_audit is not None:
+                detail["step_audit"] = exc.step_audit
+            judge_exec = getattr(exc, "judge_execution", None)
+            if judge_exec is not None:
+                detail["judge_execution"] = judge_exec
+            raise HTTPException(status_code=status_code, detail=detail) from exc
+
+        # S1-5B: an initial draft that really passed Part 1 owns a fact lock.
+        # The lock is derived from the same trusted artifacts that are about to
+        # be committed (version + evaluation + Part 1 + canonical pack). A
+        # target PASS lacking a verifiable lock cannot be committed as a
+        # successful formal evaluation. Blocked outcomes retain their audit.
+        fact_lock, fact_lock_reason = try_build_initial_lock(
+            version=version,
+            evaluation=outcome.result,
+            part1=outcome.part1,
+            evidence_pack=formal_pack,
+        )
+        if (version.content_role == "target" and outcome.part1.status == "PASS"
+                and fact_lock is None):
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "gate": "evaluation",
+                    "code": "FACT_LOCK_REQUIRED",
+                    "reason": "cannot commit a passing target evaluation without its fact lock",
+                    "cause": fact_lock_reason.partition(":")[0],
+                },
+            )
+        commit_formal_evaluation(evaluation_id, outcome, fact_lock=fact_lock)
+        return {
+            "ok": True,
+            "data": outcome.result.model_dump(mode="json"),
+            "evaluation_input": asdict(prepared),
+            "part1": asdict(outcome.part1),
+            "step_audit": outcome.step_audit,
+            "judge_execution": outcome.judge_execution,
+            "trusted_context": outcome.trusted_context,
+            "fact_lock": (
+                fact_lock.to_snapshot()
+                if fact_lock is not None
+                else {"created": False, "reason": fact_lock_reason}
+            ),
+        }
 
     pack_id = (version.evidence_pack_id or "").strip()
 
@@ -652,6 +1110,153 @@ def run_evaluation(body: EvaluationRunRequest):
     }
 
 
+class RevisionRunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    content_version_id: str
+    evaluation_id: str
+    task_id: str = ""
+    expected_content_sha256: str = ""
+    max_iterations: int = 1
+
+
+@app.post("/api/revisions/run")
+def run_revision(body: RevisionRunRequest):
+    """Run one bounded formal directed revision + re-evaluation cycle."""
+    if not body.content_version_id.strip() or not body.evaluation_id.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="content_version_id and evaluation_id are required",
+        )
+    try:
+        generator = revision_generator_provider()
+    except Exception as exc:
+        log_exception(logger, "POST /api/revisions/run generator", exc)
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "gate": "revision",
+                "code": "REVISION_GENERATOR_UNAVAILABLE",
+                "reason": "revision generator provider failed",
+            },
+        ) from exc
+    if generator is None:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "gate": "revision",
+                "code": "REVISION_GENERATOR_UNAVAILABLE",
+                "reason": "revision model is disabled; set REVISION_ENABLE_LIVE=1 or inject a generator",
+            },
+        )
+    try:
+        semantic_judge, content_judge = evaluation_judge_provider()
+    except Exception as exc:
+        log_exception(logger, "POST /api/revisions/run judges", exc)
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "gate": "revision",
+                "code": "EVALUATION_JUDGE_UNAVAILABLE",
+                "reason": "evaluation judge provider failed",
+            },
+        ) from exc
+    from api.formal_revision import FormalRevisionError, run_formal_revision
+
+    with EVALUATION_WRITE_LOCK:
+        _require_committed_evaluation(body.evaluation_id.strip())
+        base_evaluation = evaluation_result_store.get(body.evaluation_id.strip())
+    try:
+        with _revision_write_scope() as register_pending:
+            outcome = run_formal_revision(
+                base_version_id=body.content_version_id.strip(),
+                evaluation_id=body.evaluation_id.strip(),
+                version_store=content_version_store,
+                claim_store=claim_store,
+                evidence_pack_store=evidence_pack_store,
+                evaluation_result_store=evaluation_result_store,
+                evaluation_audit_store=evaluation_audit_store,
+                session_store=story_session_store,
+                revision_store=revision_record_store,
+                generator=generator,
+                semantic_judge=semantic_judge,
+                content_judge=content_judge,
+                claim_extractor=claim_extractor,
+                task_id=body.task_id.strip(),
+                expected_content_sha256=body.expected_content_sha256.strip(),
+                max_iterations=body.max_iterations,
+                require_untagged=True,
+                fact_lock_store=fact_lock_store,
+                before_evaluation_write=register_pending,
+            )
+    except FormalRevisionError as exc:
+        if exc.code in {
+            "VERSION_NOT_FOUND",
+            "EVALUATION_NOT_FOUND",
+            "TASK_SESSION_MISSING",
+        }:
+            status_code = 404
+        elif exc.code in {
+            "MODEL_UNAVAILABLE",
+            "MODEL_EXECUTION_FAILED",
+            "REVISION_GENERATOR_UNAVAILABLE",
+        }:
+            status_code = 503
+        elif exc.code in {"REVISION_PERSISTENCE_FAILED", "REVISION_RECORD_FAILED", "REVISION_FAILED"}:
+            status_code = 500
+        else:
+            status_code = 409
+        detail = {
+            "gate": "revision",
+            "code": exc.code,
+            "reason": exc.reason,
+        }
+        if exc.diagnostic_id:
+            detail["diagnostic_id"] = exc.diagnostic_id
+        if exc.revision_id:
+            detail["revision_id"] = exc.revision_id
+        if exc.revision_record is not None:
+            detail["revision_record"] = exc.revision_record
+        raise HTTPException(status_code=status_code, detail=detail) from exc
+    new_version = None
+    try:
+        v = content_version_store.get_version(outcome.new_version_id).model_copy(deep=True)
+        new_version = v.model_dump(mode="json")
+    except VersioningError:
+        new_version = None
+    return {
+        "ok": True,
+        "data": {
+            "revision_id": outcome.revision_id,
+            "status": outcome.status,
+            "task_id": outcome.task_id,
+            "base_version_id": outcome.base_version_id,
+            "new_version_id": outcome.new_version_id,
+            "source_evaluation_id": outcome.source_evaluation_id,
+            "new_evaluation_id": outcome.new_evaluation.evaluation_id,
+            "base_evaluation": (
+                base_evaluation.model_dump(mode="json") if base_evaluation is not None else None
+            ),
+            "new_evaluation": outcome.new_evaluation.model_dump(mode="json"),
+            "comparison": outcome.comparison,
+            "revision_plan": outcome.revision_plan,
+            "generator_execution": outcome.generator_execution,
+            "new_version": new_version,
+            "iterations": outcome.iterations,
+            "revision_record": outcome.revision_record,
+            "fact_lock": outcome.fact_lock,
+        },
+    }
+
+
+@app.get("/api/revisions/{revision_id}")
+def get_revision(revision_id: str):
+    record = revision_record_store.get(revision_id.strip()) if revision_id.strip() else None
+    if record is None:
+        raise HTTPException(status_code=404, detail="revision not found")
+    return {"ok": True, "data": record}
+
+
 @app.get("/api/evaluations/{evaluation_id}")
 def get_evaluation(
     evaluation_id: str,
@@ -659,7 +1264,12 @@ def get_evaluation(
 ):
     """Read a stored evaluation result without reevaluating content."""
 
-    result = evaluation_result_store.get(evaluation_id)
+    # S1-5A: read the result/audit pair under the same lock the writer uses, so
+    # a reader never observes the result of an in-flight write that has no audit.
+    with EVALUATION_WRITE_LOCK:
+        _require_committed_evaluation(evaluation_id)
+        result = evaluation_result_store.get(evaluation_id)
+        sidecar = evaluation_audit_store.get(evaluation_id)
 
     if result is None:
         raise HTTPException(
@@ -673,10 +1283,39 @@ def get_evaluation(
             detail="task_id does not match evaluation",
         )
 
-    return {
+    payload = {
         "ok": True,
         "data": result.model_dump(mode="json"),
     }
+    if sidecar is not None:
+        payload.update(
+            {
+                "part1": sidecar.get("part1"),
+                "step_audit": sidecar.get("step_audit"),
+                "judge_execution": sidecar.get("judge_execution"),
+                "trusted_context": sidecar.get("trusted_context"),
+            }
+        )
+    return payload
+
+
+@app.get("/api/fact-locks/{version_id}/{evaluation_id}")
+def get_fact_lock(version_id: str, evaluation_id: str, task_id: str = ""):
+    """Read one stored fact lock. Read-only: locks are never accepted here."""
+    version_key = version_id.strip()
+    evaluation_key = evaluation_id.strip()
+    if not version_key or not evaluation_key:
+        raise HTTPException(
+            status_code=400, detail="version_id and evaluation_id are required"
+        )
+    with EVALUATION_WRITE_LOCK:
+        _require_committed_evaluation(evaluation_key)
+        snapshot = fact_lock_store.get_snapshot(version_key, evaluation_key)
+    if snapshot is None:
+        raise HTTPException(status_code=404, detail="fact lock not found")
+    if task_id.strip() and task_id.strip() != snapshot.get("task_id"):
+        raise HTTPException(status_code=409, detail="task_id does not match fact lock")
+    return {"ok": True, "data": snapshot}
 
 
 class CoverageInspectRequest(BaseModel):
@@ -744,6 +1383,24 @@ def inspect_content_coverage(body: CoverageInspectRequest):
             detail="Coverage 检查输入不一致或已过期，请刷新后重试。",
         ) from exc
 
+    # S1-2: formal versions also expose the read-only candidate-reference ->
+    # formal-Claim association computed from the same canonical stores.
+    # Legacy versions keep the original response behaviour (None).
+    try:
+        claim_association = read_formal_claim_association(
+            content_version_id=version_id,
+            version_store=content_version_store,
+            claim_store=claim_store,
+            evidence_pack_store=evidence_pack_store,
+            task_id=body.task_id,
+            expected_content_sha256=index.content_sha256,
+        )
+    except FormalClaimAssociationError as exc:
+        raise HTTPException(
+            status_code=404 if exc.code == "VERSION_NOT_FOUND" else 409,
+            detail=f"{exc.code}: {exc.reason}",
+        ) from exc
+
     # ok=True means the inspection completed, NOT audit PASS.
     return {
         "ok": True,
@@ -751,6 +1408,11 @@ def inspect_content_coverage(body: CoverageInspectRequest):
             "coverage_review_status": "NOT_EVALUATED",
             "review_required": True,
             "index": asdict(index),
+            "claim_association": (
+                asdict(claim_association)
+                if claim_association is not None
+                else None
+            ),
         },
     }
 
@@ -871,6 +1533,17 @@ def approve_post(body: ApprovalRequest):
             status_code=400,
             detail="Gate C 需要 evaluation_id 绑定（legacy approved=True 不再构成批准）",
         )
+
+    try:
+        _candidate_version = content_version_store.get_version(body.content_version_id.strip())
+        if _candidate_version.content_role == "master":
+            raise HTTPException(
+                status_code=409,
+                detail={"gate": "C", "code": "MASTER_NOT_APPROVABLE",
+                        "reason": "中文母稿不能作为最终目标稿批准"},
+            )
+    except VersioningError:
+        pass  # Gate C fail-closed below handles unknown versions
 
     result = verify_gate_c(
         body.content_version_id.strip(),

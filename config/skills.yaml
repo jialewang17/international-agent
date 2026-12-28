@@ -30,6 +30,13 @@ skills:
     enabled: true
     priority: 80
     keywords: []
+  china_story_transcreation:
+    file: skills/china-story-generation/references/transcreation.md
+    title: ChinaStory Transcreation v6.1
+    enabled: true
+    priority: 95
+    keywords: []
+
   china_story_evaluation:
     file: skills/china-story-evaluation/SKILL.md
     title: ChinaStory Evaluation Part 3 v6.1

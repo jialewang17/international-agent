@@ -1,0 +1,468 @@
+{
+  "base": {
+    "body": "Tea is everywhere in Chinese daily life: people brew or boil it at home, at work, in teahouses, restaurants, and temples. Tea is an important part of social life and of ceremonies such as weddings and sacrifices. China's traditional tea processing techniques and their associated social practices have been inscribed on UNESCO's Representative List of the Intangible Cultural Heritage of Humanity.",
+    "content_sha256": "868463f7660ab68e7e7b223ed4a302d15a8b7c9aa93cbbffc159baaf2fcaa6b4",
+    "content_version_id": "c6f130db-4a5b-45e9-8dc9-e45c91e5c9d6",
+    "task_id": "s1-3b-scenario-b-controlled-tea-source",
+    "evaluation_id": "36c0a393-b34b-46ac-9ac3-c5930994a02b",
+    "evidence_pack_id": "ep_s13b_controlled_tea_source_v1",
+    "claim_traces": [
+      {
+        "claim_id": "clm_b3d9d203fbfb7a5ca9e87887bdc276d875ffcbf36981b4059d927238a7e0714a",
+        "detail": "",
+        "status": "supported"
+      },
+      {
+        "claim_id": "clm_f0414b14dcda6f5a3c7909f2d0044d41e80dc3f37e7fef550b9363d3a44855ed",
+        "detail": "",
+        "status": "supported"
+      },
+      {
+        "claim_id": "clm_5b433fa2bbf19e62e2665ad3265b09ba4b951eac732b35e1ff158cf5d5c795c0",
+        "detail": "",
+        "status": "supported"
+      }
+    ],
+    "verified_evidence": {
+      "clm_b3d9d203fbfb7a5ca9e87887bdc276d875ffcbf36981b4059d927238a7e0714a": [
+        "ev_s13b_tea_unesco"
+      ],
+      "clm_f0414b14dcda6f5a3c7909f2d0044d41e80dc3f37e7fef550b9363d3a44855ed": [
+        "ev_s13b_tea_unesco"
+      ],
+      "clm_5b433fa2bbf19e62e2665ad3265b09ba4b951eac732b35e1ff158cf5d5c795c0": [
+        "ev_s13b_tea_cgtn"
+      ]
+    }
+  },
+  "plan": {
+    "plan_id": "rpl_120e833c7b3ef3d3f6674617",
+    "execution_snapshot_sha256": "9f69ecfa31fe4e01226e12b29b329ff8dd065fa45c726689077247de723b457a",
+    "base_version_id": "c6f130db-4a5b-45e9-8dc9-e45c91e5c9d6",
+    "base_content_sha256": "868463f7660ab68e7e7b223ed4a302d15a8b7c9aa93cbbffc159baaf2fcaa6b4",
+    "evidence_pack_id": "ep_s13b_controlled_tea_source_v1",
+    "task_id": "s1-3b-scenario-b-controlled-tea-source",
+    "source_evaluation_id": "36c0a393-b34b-46ac-9ac3-c5930994a02b",
+    "protected_fact_claims": [
+      {
+        "claim_class": "FACTUAL_CLAIM",
+        "claim_id": "clm_b3d9d203fbfb7a5ca9e87887bdc276d875ffcbf36981b4059d927238a7e0714a",
+        "claim_text": "Tea is everywhere in Chinese daily life: people brew or boil it at home, at work, in teahouses, restaurants, and temples.",
+        "evidence_ids": [
+          "ev_s13b_tea_unesco"
+        ],
+        "original_span_status": "ORIGINAL_SPAN_AVAILABLE",
+        "question_classification": "NOT_QUESTION_FORM",
+        "semantic_support_status": "SUPPORTED"
+      },
+      {
+        "claim_class": "FACTUAL_CLAIM",
+        "claim_id": "clm_f0414b14dcda6f5a3c7909f2d0044d41e80dc3f37e7fef550b9363d3a44855ed",
+        "claim_text": "Tea is an important part of social life and of ceremonies such as weddings and sacrifices.",
+        "evidence_ids": [
+          "ev_s13b_tea_unesco"
+        ],
+        "original_span_status": "ORIGINAL_SPAN_AVAILABLE",
+        "question_classification": "NOT_QUESTION_FORM",
+        "semantic_support_status": "SUPPORTED"
+      },
+      {
+        "claim_class": "FACTUAL_CLAIM",
+        "claim_id": "clm_5b433fa2bbf19e62e2665ad3265b09ba4b951eac732b35e1ff158cf5d5c795c0",
+        "claim_text": "China's traditional tea processing techniques and their associated social practices have been inscribed on UNESCO's Representative List of the Intangible Cultural Heritage of Humanity.",
+        "evidence_ids": [
+          "ev_s13b_tea_cgtn"
+        ],
+        "original_span_status": "ORIGINAL_SPAN_AVAILABLE",
+        "question_classification": "NOT_QUESTION_FORM",
+        "semantic_support_status": "SUPPORTED"
+      }
+    ]
+  },
+  "view": {
+    "actionable": true,
+    "actions": [
+      {
+        "body_locations": [
+          {
+            "end": 397,
+            "role": "body_location_only",
+            "start": 0,
+            "text": "Tea is everywhere in Chinese daily life: people brew or boil it at home, at work, in teahouses, restaurants, and temples. Tea is an important part of social life and of ceremonies such as weddings and sacrifices. China's traditional tea processing techniques and their associated social practices have been inscribed on UNESCO's Representative List of the Intangible Cultural Heritage of Humanity."
+          },
+          {
+            "end": 397,
+            "role": "body_location_only",
+            "start": 0,
+            "text": "Tea is everywhere in Chinese daily life: people brew or boil it at home, at work, in teahouses, restaurants, and temples. Tea is an important part of social life and of ceremonies such as weddings and sacrifices. China's traditional tea processing techniques and their associated social practices have been inscribed on UNESCO's Representative List of the Intangible Cultural Heritage of Humanity."
+          }
+        ],
+        "dimension_id": "genre_platform_fit",
+        "problem_summary": {
+          "kind": "EXPRESSION_REVIEW",
+          "message": "Review expression quality for this dimension without changing facts."
+        },
+        "template": "Adjust structure, tone, rhythm or platform expression only. Do not add, delete, broaden, narrow or reinterpret any factual claim.",
+        "type": "STYLE_ONLY"
+      },
+      {
+        "body_locations": [
+          {
+            "end": 211,
+            "role": "body_location_only",
+            "start": 169,
+            "text": "ceremonies such as weddings and sacrifices"
+          },
+          {
+            "end": 397,
+            "role": "body_location_only",
+            "start": 213,
+            "text": "China's traditional tea processing techniques and their associated social practices have been inscribed on UNESCO's Representative List of the Intangible Cultural Heritage of Humanity."
+          },
+          {
+            "end": 211,
+            "role": "body_location_only",
+            "start": 169,
+            "text": "ceremonies such as weddings and sacrifices"
+          }
+        ],
+        "dimension_id": "cross_cultural_comprehensibility",
+        "evidence_ids": [
+          "ev_s13b_tea_unesco"
+        ],
+        "original_excerpts": [
+          {
+            "evidence_id": "ev_s13b_tea_unesco",
+            "span_id": "span_s13b_tea_unesco",
+            "text": "Tea is ubiquitous in the Chinese people's daily life and is served steeped or boiled in homes, workplaces, tea houses, restaurants and temples. It is an important part of socialization and of ceremonies such as weddings and sacrifices."
+          }
+        ],
+        "problem_summary": {
+          "kind": "POTENTIAL_AMBIGUITY",
+          "message": "The term 'sacrifices' may be ambiguous for the target audience.",
+          "term": "sacrifices"
+        },
+        "template": "At the first occurrence of the term in the saved body, add a short clarification only if the listed original excerpts explicitly support it; otherwise leave the term unchanged and record a research gap. Do not add people, dates, numbers, causal claims or cultural details.",
+        "type": "CLARIFY_TERM_FROM_EVIDENCE"
+      },
+      {
+        "body_locations": [
+          {
+            "end": 121,
+            "role": "body_location_only",
+            "start": 0,
+            "text": "Tea is everywhere in Chinese daily life: people brew or boil it at home, at work, in teahouses, restaurants, and temples."
+          },
+          {
+            "end": 212,
+            "role": "body_location_only",
+            "start": 122,
+            "text": "Tea is an important part of social life and of ceremonies such as weddings and sacrifices."
+          },
+          {
+            "end": 121,
+            "role": "body_location_only",
+            "start": 0,
+            "text": "Tea is everywhere in Chinese daily life: people brew or boil it at home, at work, in teahouses, restaurants, and temples."
+          }
+        ],
+        "dimension_id": "audience_fit",
+        "problem_summary": {
+          "kind": "EXPRESSION_REVIEW",
+          "message": "Review expression quality for this dimension without changing facts."
+        },
+        "template": "Adjust structure, tone, rhythm or platform expression only. Do not add, delete, broaden, narrow or reinterpret any factual claim.",
+        "type": "STYLE_ONLY"
+      },
+      {
+        "body_locations": [
+          {
+            "end": 121,
+            "role": "body_location_only",
+            "start": 0,
+            "text": "Tea is everywhere in Chinese daily life: people brew or boil it at home, at work, in teahouses, restaurants, and temples."
+          },
+          {
+            "end": 397,
+            "role": "body_location_only",
+            "start": 213,
+            "text": "China's traditional tea processing techniques and their associated social practices have been inscribed on UNESCO's Representative List of the Intangible Cultural Heritage of Humanity."
+          }
+        ],
+        "dimension_id": "narrative_engagement_potential",
+        "problem_summary": {
+          "kind": "EXPRESSION_REVIEW",
+          "message": "Review expression quality for this dimension without changing facts."
+        },
+        "template": "Adjust structure, tone, rhythm or platform expression only. Do not add, delete, broaden, narrow or reinterpret any factual claim.",
+        "type": "STYLE_ONLY"
+      },
+      {
+        "body_locations": [
+          {
+            "end": 121,
+            "role": "body_location_only",
+            "start": 0,
+            "text": "Tea is everywhere in Chinese daily life: people brew or boil it at home, at work, in teahouses, restaurants, and temples."
+          },
+          {
+            "end": 212,
+            "role": "body_location_only",
+            "start": 122,
+            "text": "Tea is an important part of social life and of ceremonies such as weddings and sacrifices."
+          }
+        ],
+        "dimension_id": "naturalness_non_sloganeering",
+        "problem_summary": {
+          "kind": "EXPRESSION_REVIEW",
+          "message": "Review expression quality for this dimension without changing facts."
+        },
+        "template": "Adjust structure, tone, rhythm or platform expression only. Do not add, delete, broaden, narrow or reinterpret any factual claim.",
+        "type": "STYLE_ONLY"
+      }
+    ],
+    "base_content_sha256": "868463f7660ab68e7e7b223ed4a302d15a8b7c9aa93cbbffc159baaf2fcaa6b4",
+    "base_version_id": "c6f130db-4a5b-45e9-8dc9-e45c91e5c9d6",
+    "deferred": [
+      {
+        "dimension_id": "cultural_expression_quality",
+        "reason": "NO_SAFE_EXECUTABLE_ACTION"
+      }
+    ],
+    "evidence_pack_id": "ep_s13b_controlled_tea_source_v1",
+    "execution_snapshot_sha256": "9f69ecfa31fe4e01226e12b29b329ff8dd065fa45c726689077247de723b457a",
+    "plan_id": "rpl_120e833c7b3ef3d3f6674617",
+    "preserve_rules": [
+      "verified_facts",
+      "confirmed_task_context",
+      "target_language",
+      "evidence_scope_only"
+    ],
+    "requires_fact_recheck": true,
+    "source_evaluation_id": "36c0a393-b34b-46ac-9ac3-c5930994a02b",
+    "view_version": "s1-4b-execution-view-v1"
+  },
+  "anchors": {
+    "ev_s13b_tea_unesco": {
+      "text": "Tea is ubiquitous in the Chinese people's daily life and is served steeped or boiled in homes, workplaces, tea houses, restaurants and temples. It is an important part of socialization and of ceremonies such as weddings and sacrifices.",
+      "end": 3130,
+      "quote_sha256": "a207b35f7c313d08a13b41ea72a52dca4e8f20e44ba8d3d204c4a6709aa41c6d",
+      "record": "culture-003",
+      "start": 2895,
+      "span_id": "span_s13b_tea_unesco",
+      "evidence_pack_id": "ep_s13b_controlled_tea_source_v1"
+    },
+    "ev_s13b_tea_cgtn": {
+      "text": "Traditional tea processing techniques and their associated social practices in China were added to UNESCO's Representative List of the Intangible Cultural Heritage of Humanity... tea producers have developed six categories of tea: green, yellow, dark, white, oolong and black teas.",
+      "end": 4269,
+      "quote_sha256": "b7d0e06fd7f6c79023d4a3ddcd3924b8ecb46ae01d5540ad74774ce43de6f58d",
+      "record": "culture-004",
+      "start": 3988,
+      "evidence_pack_id": "ep_s13b_controlled_tea_source_v1"
+    }
+  },
+  "post": {
+    "content": "Tea is everywhere in Chinese daily life — people brew or boil it at home, at work, in teahouses, restaurants, and temples.\n\nIt's an important part of social life and of ceremonies such as weddings and sacrifices.\n\nChina's traditional tea processing techniques and their associated social practices have been inscribed on UNESCO's Representative List of the Intangible Cultural Heritage of Humanity.",
+    "content_version_id": "1f2c3c0e-d856-4e38-99a8-edf0e04f0199",
+    "task_id": "s1-3b-scenario-b-controlled-tea-source",
+    "parent_version_id": "c6f130db-4a5b-45e9-8dc9-e45c91e5c9d6",
+    "evidence_pack_id": "ep_s13b_controlled_tea_source_v1",
+    "revision_of_evaluation_id": "36c0a393-b34b-46ac-9ac3-c5930994a02b",
+    "claim_ids": [
+      "clm_9fc6867cc43bd25209ab14eeddb84247809bbdf0aa27327a08f4538db19a2a3c",
+      "clm_172cb5c2540810a14d15fa01ba8be562f112689c93fc043389570facf55cb08c",
+      "clm_5b433fa2bbf19e62e2665ad3265b09ba4b951eac732b35e1ff158cf5d5c795c0"
+    ]
+  },
+  "part": {
+    "task_id": "s1-3b-scenario-b-controlled-tea-source",
+    "content_version_id": "1f2c3c0e-d856-4e38-99a8-edf0e04f0199",
+    "content_sha256": "0c4c8132bb719b07bb2bba55fd94068003fdba3c7309f3d75963679bed51b462",
+    "evidence_pack_id": "ep_s13b_controlled_tea_source_v1",
+    "status": "PASS",
+    "protected_fact_status": "FULLY_PRESERVED",
+    "passed_claim_ids": [
+      "clm_9fc6867cc43bd25209ab14eeddb84247809bbdf0aa27327a08f4538db19a2a3c",
+      "clm_172cb5c2540810a14d15fa01ba8be562f112689c93fc043389570facf55cb08c",
+      "clm_5b433fa2bbf19e62e2665ad3265b09ba4b951eac732b35e1ff158cf5d5c795c0"
+    ],
+    "non_factual_claim_ids": [],
+    "blocking_claim_ids": [],
+    "original_source_verification": "NOT_VERIFIED",
+    "semantic_judge": {
+      "status": "APPLIED",
+      "preservation_status": "FULLY_PRESERVED",
+      "protected_fact_check_count": 3,
+      "qualified_new_claim_count": 3
+    },
+    "claims": [
+      {
+        "claim_id": "clm_9fc6867cc43bd25209ab14eeddb84247809bbdf0aa27327a08f4538db19a2a3c",
+        "claim_text": "Tea is everywhere in Chinese daily life — people brew or boil it at home, at work, in teahouses, restaurants, and temples.",
+        "claim_class": "FACTUAL_CLAIM",
+        "claim_gate_status": "PASSED",
+        "claim_trace_status": "supported",
+        "blocking_reasons": [],
+        "candidate_evidence_ids": [
+          "ev_s13b_tea_unesco"
+        ],
+        "evidence_traceability_status": "TRACEABLE_TO_CANONICAL_PACK",
+        "evidence_traceability_detail": {
+          "candidate_evidence_ids": [
+            "ev_s13b_tea_unesco"
+          ],
+          "missing_from_pack_evidence_ids": [],
+          "missing_source_evidence_ids": [],
+          "status": "TRACEABLE_TO_CANONICAL_PACK",
+          "traceable_evidence_ids": [
+            "ev_s13b_tea_unesco"
+          ]
+        },
+        "original_span_status": "ORIGINAL_SPAN_AVAILABLE",
+        "original_span_detail": {
+          "available_evidence_ids": [
+            "ev_s13b_tea_unesco"
+          ],
+          "missing_span_evidence_ids": [],
+          "original_source_verification": "NOT_VERIFIED",
+          "status": "ORIGINAL_SPAN_AVAILABLE"
+        },
+        "semantic_support_status": "SUPPORTED",
+        "semantic_support_detail": {
+          "claim_class": "FACTUAL_CLAIM",
+          "contradictions": [],
+          "unsupported_aspects": [],
+          "missing_information": [],
+          "evidence_ids": [
+            "ev_s13b_tea_unesco"
+          ]
+        }
+      },
+      {
+        "claim_id": "clm_172cb5c2540810a14d15fa01ba8be562f112689c93fc043389570facf55cb08c",
+        "claim_text": "It's an important part of social life and of ceremonies such as weddings and sacrifices.",
+        "claim_class": "FACTUAL_CLAIM",
+        "claim_gate_status": "PASSED",
+        "claim_trace_status": "supported",
+        "blocking_reasons": [],
+        "candidate_evidence_ids": [
+          "ev_s13b_tea_unesco"
+        ],
+        "evidence_traceability_status": "TRACEABLE_TO_CANONICAL_PACK",
+        "evidence_traceability_detail": {
+          "candidate_evidence_ids": [
+            "ev_s13b_tea_unesco"
+          ],
+          "missing_from_pack_evidence_ids": [],
+          "missing_source_evidence_ids": [],
+          "status": "TRACEABLE_TO_CANONICAL_PACK",
+          "traceable_evidence_ids": [
+            "ev_s13b_tea_unesco"
+          ]
+        },
+        "original_span_status": "ORIGINAL_SPAN_AVAILABLE",
+        "original_span_detail": {
+          "available_evidence_ids": [
+            "ev_s13b_tea_unesco"
+          ],
+          "missing_span_evidence_ids": [],
+          "original_source_verification": "NOT_VERIFIED",
+          "status": "ORIGINAL_SPAN_AVAILABLE"
+        },
+        "semantic_support_status": "SUPPORTED",
+        "semantic_support_detail": {
+          "claim_class": "FACTUAL_CLAIM",
+          "contradictions": [],
+          "unsupported_aspects": [],
+          "missing_information": [],
+          "evidence_ids": [
+            "ev_s13b_tea_unesco"
+          ]
+        }
+      },
+      {
+        "claim_id": "clm_5b433fa2bbf19e62e2665ad3265b09ba4b951eac732b35e1ff158cf5d5c795c0",
+        "claim_text": "China's traditional tea processing techniques and their associated social practices have been inscribed on UNESCO's Representative List of the Intangible Cultural Heritage of Humanity.",
+        "claim_class": "FACTUAL_CLAIM",
+        "claim_gate_status": "PASSED",
+        "claim_trace_status": "supported",
+        "blocking_reasons": [],
+        "candidate_evidence_ids": [
+          "ev_s13b_tea_cgtn"
+        ],
+        "evidence_traceability_status": "TRACEABLE_TO_CANONICAL_PACK",
+        "evidence_traceability_detail": {
+          "candidate_evidence_ids": [
+            "ev_s13b_tea_cgtn"
+          ],
+          "missing_from_pack_evidence_ids": [],
+          "missing_source_evidence_ids": [],
+          "status": "TRACEABLE_TO_CANONICAL_PACK",
+          "traceable_evidence_ids": [
+            "ev_s13b_tea_cgtn"
+          ]
+        },
+        "original_span_status": "ORIGINAL_SPAN_AVAILABLE",
+        "original_span_detail": {
+          "available_evidence_ids": [
+            "ev_s13b_tea_cgtn"
+          ],
+          "missing_span_evidence_ids": [],
+          "original_source_verification": "NOT_VERIFIED",
+          "status": "ORIGINAL_SPAN_AVAILABLE"
+        },
+        "semantic_support_status": "SUPPORTED",
+        "semantic_support_detail": {
+          "claim_class": "FACTUAL_CLAIM",
+          "contradictions": [],
+          "unsupported_aspects": [],
+          "missing_information": [],
+          "evidence_ids": [
+            "ev_s13b_tea_cgtn"
+          ]
+        }
+      }
+    ],
+    "protected_fact_checks": [
+      {
+        "matched_new_claim_ids": [
+          "clm_9fc6867cc43bd25209ab14eeddb84247809bbdf0aa27327a08f4538db19a2a3c"
+        ],
+        "matched_new_claim_texts": [
+          "Tea is everywhere in Chinese daily life — people brew or boil it at home, at work, in teahouses, restaurants, and temples."
+        ],
+        "preservation_status": "FULLY_PRESERVED",
+        "protected_claim_id": "clm_b3d9d203fbfb7a5ca9e87887bdc276d875ffcbf36981b4059d927238a7e0714a",
+        "protected_claim_text": "Tea is everywhere in Chinese daily life: people brew or boil it at home, at work, in teahouses, restaurants, and temples.",
+        "traceable": true,
+        "unqualified_matched_new_claim_ids": []
+      },
+      {
+        "matched_new_claim_ids": [
+          "clm_172cb5c2540810a14d15fa01ba8be562f112689c93fc043389570facf55cb08c"
+        ],
+        "matched_new_claim_texts": [
+          "It's an important part of social life and of ceremonies such as weddings and sacrifices."
+        ],
+        "preservation_status": "FULLY_PRESERVED",
+        "protected_claim_id": "clm_f0414b14dcda6f5a3c7909f2d0044d41e80dc3f37e7fef550b9363d3a44855ed",
+        "protected_claim_text": "Tea is an important part of social life and of ceremonies such as weddings and sacrifices.",
+        "traceable": true,
+        "unqualified_matched_new_claim_ids": []
+      },
+      {
+        "matched_new_claim_ids": [
+          "clm_5b433fa2bbf19e62e2665ad3265b09ba4b951eac732b35e1ff158cf5d5c795c0"
+        ],
+        "matched_new_claim_texts": [
+          "China's traditional tea processing techniques and their associated social practices have been inscribed on UNESCO's Representative List of the Intangible Cultural Heritage of Humanity."
+        ],
+        "preservation_status": "FULLY_PRESERVED",
+        "protected_claim_id": "clm_5b433fa2bbf19e62e2665ad3265b09ba4b951eac732b35e1ff158cf5d5c795c0",
+        "protected_claim_text": "China's traditional tea processing techniques and their associated social practices have been inscribed on UNESCO's Representative List of the Intangible Cultural Heritage of Humanity.",
+        "traceable": true,
+        "unqualified_matched_new_claim_ids": []
+      }
+    ]
+  }
+}

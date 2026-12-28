@@ -556,7 +556,7 @@ code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-si
   * { animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }
 
-/* ---- Gate B status panel (Plan stage; auto-runs after Gate A confirm) ---- */
+/* ---- Gate B status panel (Plan stage; runs before Gate B joint confirmation) ---- */
 .wb-gateb-progress {
   font-weight: 600;
   font-size: 15px;

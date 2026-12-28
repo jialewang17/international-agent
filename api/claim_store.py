@@ -59,12 +59,13 @@ class ClaimStore:
         """Insert an immutable snapshot; equal repeats are idempotent."""
         return self.put_many(evidence_pack_id, [claim])[0]
 
-    def put_many(
+    def _put_many(
         self,
         evidence_pack_id: str,
         claims: Iterable[Claim],
-    ) -> list[Claim]:
-        """Atomically validate and add a batch, retaining exact input order."""
+        *,
+        track_inserted: bool,
+    ) -> tuple[list[Claim], tuple[tuple[str, str], ...]]:
         self._check_pack_id(evidence_pack_id)
 
         if claims is None or isinstance(claims, (str, bytes)):
@@ -100,14 +101,52 @@ class ClaimStore:
                 if stored is not None and stored != snapshot:
                     raise self._collision(key)
 
+            inserted: list[tuple[str, str]] = []
             for key, snapshot in staged.items():
                 if key not in self._claims:
                     self._claims[key] = snapshot
+                    if track_inserted:
+                        inserted.append(key)
 
-            return [
-                self._claims[key].model_copy(deep=True)
-                for key in ordered_keys
-            ]
+            return (
+                [self._claims[key].model_copy(deep=True) for key in ordered_keys],
+                tuple(inserted),
+            )
+
+    def put_many(
+        self,
+        evidence_pack_id: str,
+        claims: Iterable[Claim],
+    ) -> list[Claim]:
+        """Atomically validate and add a batch, retaining exact input order."""
+        stored, _ = self._put_many(evidence_pack_id, claims, track_inserted=False)
+        return stored
+
+    def put_many_tracked(
+        self,
+        evidence_pack_id: str,
+        claims: Iterable[Claim],
+    ) -> tuple[list[Claim], tuple[tuple[str, str], ...]]:
+        """Formal-write helper: return only keys newly inserted by this batch."""
+        return self._put_many(evidence_pack_id, claims, track_inserted=True)
+
+    def put_revision_claims(self, pack_id: str, claims: Iterable[Claim]):
+        """Track missing keys *before* calling the writer, even if it raises after insertion."""
+        batch = list(claims)
+        with self._lock:
+            fresh = {(pack_id, c.claim_id) for c in batch
+                     if (pack_id, c.claim_id) not in self._claims}
+            try:
+                return self.put_many_tracked(pack_id, batch)
+            except Exception:
+                self.rollback_inserted(fresh)
+                raise
+
+    def rollback_inserted(self, keys: Iterable[tuple[str, str]]) -> None:
+        """Compensating removal for keys inserted by this formal operation only."""
+        with self._lock:
+            for key in keys:
+                self._claims.pop(key, None)
 
     def get(
         self,

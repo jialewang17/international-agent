@@ -1,10 +1,10 @@
 /* DEMO adapter — a fully local, isolated simulation of the six-stage flow.
    Rules enforced here:
-   - no network calls at all (never touches story-task endpoints or Gate B);
+   - no network calls at all (never touches story-task endpoints or Gate A);
    - every object carries source_type: "demo";
    - gate states are labelled DEMO and never claim real verification.
    The demo mirrors api/story_session.py semantics (plan invalidation on
-   feedback, Gate A once per plan revision, Gate C only via explicit review). */
+   feedback, Gate B once per plan revision, Gate C only via explicit review). */
 (function (global) {
   "use strict";
   const U = global.WB.util;
@@ -135,8 +135,8 @@
   /* Demo state survives a page reload, but lives under its own key and carries
      mode:"demo" + schema so it can never be mistaken for, or merged into, a
      real task. A demo task id is never sent to the backend. */
-  const STORAGE_KEY = "wb.demo.state";
-  const SCHEMA = 1;
+  const STORAGE_KEY = "wb.demo.state.v2";
+  const SCHEMA = 2;
 
   const Demo = {
     state: null,
@@ -158,8 +158,8 @@
         planPending: false,
         feedback: [],
         gates: {
-          A: { status: "pending", decided_by: null, detail: "未确认" },
-          B: { status: "demo-simulated", detail: "演示模式：示例门禁，未调用真实 Gate B" },
+          B: { status: "pending", decided_by: null, detail: "未确认" },
+          A: { status: "demo-simulated", detail: "演示模式：示例门禁，未调用真实 Gate A" },
           C: { status: "pending", detail: "未审核" },
         },
         content: null,
@@ -198,6 +198,8 @@
         if (!parsed || parsed.schema !== SCHEMA || parsed.mode !== "demo" || !parsed.state) return false;
         const st = parsed.state;
         if (!st.taskId || String(st.taskId).indexOf("demo-") !== 0) return false; // never adopt a live id
+        if (!st.gates || !st.gates.A || st.gates.A.status !== "demo-simulated" ||
+            !st.gates.B || !["pending", "pass"].includes(st.gates.B.status) || !st.gates.C) return false;
         this.state = st;
         if (!Array.isArray(this.state.directions) || !this.state.directions.length) {
           this.state.directions = clone(DIRECTIONS);
@@ -259,7 +261,7 @@
         planning_status: "DRAFT",
       };
       s.planPending = false;
-      s.gates.A = { status: "pending", decided_by: null, detail: "方案已更新，需重新确认" };
+      s.gates.B = { status: "pending", decided_by: null, detail: "方案已更新，需重新确认" };
       return s;
     },
 
@@ -307,7 +309,7 @@
       plan.planning_status = "READY_FOR_REVIEW";
       s.plan = plan;
       s.planPending = false;
-      s.gates.A = { status: "pending", decided_by: null, detail: "方案 v" + plan.version + " 待重新确认" };
+      s.gates.B = { status: "pending", decided_by: null, detail: "方案 v" + plan.version + " 待重新确认" };
       return s;
     },
 
@@ -316,20 +318,20 @@
       await U.sleep(380);
       if (!s.plan) throw new Error("没有可确认的方案");
       if (s.planPending) throw new Error("方案待重规划，不能确认");
-      if (s.gates.A.status === "pass" && s.gates.A.planVersion === s.plan.version) {
+      if (s.gates.B.status === "pass" && s.gates.B.planVersion === s.plan.version) {
         throw new Error("这一版方案已经确认过");
       }
       s.task = Object.assign({}, s.task, conf);
       s.confirmation = conf;
-      s.gates.A = { status: "pass", decided_by: "user", detail: "DEMO 联合确认 · 方案 v" + s.plan.version, planVersion: s.plan.version };
-      s.gates.B = { status: "demo-simulated", detail: "DEMO 示例门禁：允许演示流程继续，不代表真实证据充分" };
+      s.gates.B = { status: "pass", decided_by: "user", detail: "DEMO 联合确认 · 方案 v" + s.plan.version, planVersion: s.plan.version };
+      s.gates.A = { status: "demo-simulated", detail: "DEMO 示例门禁：允许演示流程继续，不代表真实证据充分" };
       return s;
     },
 
     enterCreate: async function () {
       const s = this.getState();
       await U.sleep(320);
-      if (s.gates.A.status !== "pass") throw new Error("缺少联合确认（Gate A）");
+      if (s.gates.B.status !== "pass") throw new Error("缺少联合确认（Gate B）");
       s.stage = "CREATE";
       return s;
     },
@@ -408,16 +410,17 @@
         ground: s.ground,
         plan: s.plan,
         feedback: s.feedback,
-        joint_confirmed: s.gates.A.status === "pass",
+        joint_confirmed: s.gates.B.status === "pass",
         plan_update_pending: s.planPending,
         workflow: {
+          gate_schema_version: SCHEMA,
           task_id: s.taskId,
           stage: s.stage,
           status: s.approved ? "approved" : "active",
           reason: "",
           plan_revision: s.planVersion,
-          confirmed_plan_revision: s.gates.A.planVersion || -1,
-          evidence_status: s.gates.B.status === "demo-simulated" ? "DEMO_SIMULATED" : "NOT_EVALUATED",
+          confirmed_plan_revision: s.gates.B.planVersion || -1,
+          evidence_status: s.gates.A.status === "demo-simulated" ? "DEMO_SIMULATED" : "NOT_EVALUATED",
           gates: { A: s.gates.A, B: s.gates.B, C: s.gates.C },
         },
         content: s.content,

@@ -15,7 +15,7 @@
             ↓  EvidencePack + 真实 EvidenceSpan + Source.title
 
 本模块 **不** 负责：Ground 生产路径接线（KG-1B）、EvidencePack Schema 扩展、
-事实核验（verified 字段不进 canonical pack）、LLM、Gate B、业务工作流状态写入。
+事实核验（verified 字段不进 canonical pack）、LLM、Gate A 证据判定、业务工作流状态写入。
 
 架构约束（KG-1A 任务书）：
 - ``driver`` 由外部注入；本模块不构建真实 Neo4j Driver、不安装依赖；
@@ -446,7 +446,7 @@ def enrich_pack_with_graph(
 
     ``EvidenceSpan.text`` is the source excerpt preserved from the graph; it is
     not required to equal the (possibly summarized) ``EvidenceItem.statement``.
-    Gate B judges semantics on ``EvidenceItem.statement`` as before — this
+    Gate A judges semantics on ``EvidenceItem.statement`` as before — this
     function changes nothing about ``fact_verification_status`` semantics.
     """
     if not isinstance(pack, EvidencePack):

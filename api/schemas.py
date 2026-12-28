@@ -69,6 +69,19 @@ class ContentVersion(BaseModel):
     claim_ids: List[str] = Field(default_factory=list)
     status: str = "Draft"
     created_at: Optional[datetime] = None
+    # S1-1D formal Create provenance. Defaults preserve legacy behavior.
+    content_role: str = "legacy"          # legacy | master | target
+    language: Optional[str] = None
+    master_ref: Optional[str] = None      # target -> canonical master version
+    plan_revision: Optional[int] = None
+    genre: Optional[str] = None
+    format: Optional[str] = None
+    genre_output: Optional[Dict[str, Any]] = None
+    evidence_map: Optional[List[Dict[str, Any]]] = None
+    research_gaps: Optional[List[str]] = None
+    # S1-4A formal directed Revision provenance (additive; legacy defaults stay).
+    revision_of_evaluation_id: Optional[str] = None
+    revision_metadata: Optional[Dict[str, Any]] = None
 
 
 class GateDecision(BaseModel):
@@ -100,26 +113,44 @@ class DimensionResult(BaseModel):
 
     dimension_id: str
     score: int
-    confidence: float
+    #: SKILL_SPEC / output-contracts allow null when uncalibrated; a numeric
+    #: value is a judge-stated confidence (0..1), never a verified probability.
+    confidence: Optional[float] = None
     rationale: str = ""
     evidence_spans: List[EvidenceSpan] = Field(default_factory=list)
     problems: List[str] = Field(default_factory=list)
     revision_suggestion: str = ""
 
 
+class SuggestionLocation(BaseModel):
+    """Advisory location into the exact evaluated ``content.text``.
+
+    Offsets are Python Unicode code points, half-open ``[start, end)``.
+    """
+
+    text: str
+    start: int = Field(ge=0)
+    end: int = Field(ge=0)
+
+
 class RevisionSuggestion(BaseModel):
     """An advisory suggestion attached to an :class:`EvaluationResult`.
 
-    This is an *evaluation finding only*. It is not the executable
-    ``RevisionInstruction`` of the revision loop, which is defined below in
-    P0.7. Keeping them separate stops an evaluation finding from silently
-    becoming a mutation command.
+    This is an *evaluation finding only*. It is not an executable revision
+    command; the backend derives a restricted execution view separately.
     """
 
     target_dimension: str = ""
     problem: str = ""
     instruction: str = ""
     preserve: List[str] = Field(default_factory=list)
+    # Optional advisory extensions. Absence and explicit ``false`` are distinct.
+    issue_id: str = ""
+    severity: str = ""
+    location: Optional[SuggestionLocation] = None
+    expected_check: str = ""
+    requires_fact_recheck: Optional[bool] = None
+    source: str = ""
 
 
 class RevisionInstruction(BaseModel):
@@ -157,6 +188,17 @@ class EvaluationAuditMetadata(BaseModel):
     task_context_version: str = ""
     part1_status: str = ""
     created_at: Optional[datetime] = None
+    # S1-3A additive provenance (legacy results leave defaults).
+    plan_revision: Optional[int] = None
+    evidence_pack_id: str = ""
+    content_sha256: str = ""
+    master_version_id: str = ""
+    model_provider: str = ""
+    model_profile: str = ""
+    model_calls: int = 0
+    diagnostic_id: str = ""
+    step_audit_verdict: str = ""
+    part2_status: str = "NOT_CONNECTED"
 
 
 class EvaluationClaimTrace(BaseModel):
@@ -197,7 +239,14 @@ class EvaluationResult(BaseModel):
     overall_score: Optional[float] = None
     return_to_part1: bool = False
     real_audience_evaluation: str = "NOT_EVALUATED"
+    part2_status: str = "NOT_CONNECTED"
+    limitations: List[str] = Field(default_factory=list)
     human_review: str = "PENDING"
+    # S1-3A additive result bindings for formal versions (legacy defaults stay).
+    plan_revision: Optional[int] = None
+    evidence_pack_id: str = ""
+    content_sha256: str = ""
+    master_version_id: str = ""
     audit: Optional[EvaluationAuditMetadata] = None
 
 

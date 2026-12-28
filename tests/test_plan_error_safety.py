@@ -19,6 +19,9 @@ These tests pin the replacement contract:
 
 All models here are local test doubles; no network, no credentials.
 """
+import json
+from types import SimpleNamespace
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -128,6 +131,49 @@ def _task_with_saved_plan(
     return task_id
 
 
+SETTINGS = {"audience": "青年", "genre": "post", "language": "English"}
+
+
+def _review_the_saved_plan(monkeypatch, client, store, packs, task_id) -> int:
+    """S1-4C: feedback is only legal for a REVIEWED plan.
+
+    Drives the real candidate review (generate -> choose) with two TEST
+    DOUBLES: the planner model and the semantic assessment. Neither touches the
+    network; assessment behaviour itself is covered by
+    tests/test_s14c_plan_evidence.py.
+    """
+    from api import gate_b_service
+
+    pack = packs.get(store.get(task_id).ground.evidence_pack_id)
+    eid = pack.items[0].evidence_id
+    directions = [{
+        "title": "苏绣入门",
+        "angle": "从技艺说起",
+        "central_message": "苏绣以精细雅洁著称",
+        "sections": [{"title": "工艺", "purpose": "介绍", "evidence_ids": [eid]}],
+    }]
+
+    class _PlanModel:
+        def invoke(self, _messages):
+            return SimpleNamespace(
+                content=json.dumps({"directions": directions}, ensure_ascii=False)
+            )
+
+    monkeypatch.setattr(plan_service, "_default_model", lambda: _PlanModel())
+    monkeypatch.setattr(
+        gate_b_service, "assess_candidate",
+        lambda task, plan, pack, **kw: ("SUFFICIENT", "模拟：证据充分", [], []),
+    )
+    revision = store.machine.get(task_id).plan_revision
+    r = client.post(f"/api/story-tasks/{task_id}/plan/generate",
+                    json=dict(SETTINGS, expected_plan_revision=revision))
+    assert r.status_code == 200, r.text
+    cid = r.json()["data"]["candidates"][0]["candidate_id"]
+    r = client.post(f"/api/story-tasks/{task_id}/plan", json={"candidate_id": cid})
+    assert r.status_code == 200, r.text
+    return r.json()["data"]["workflow"]["plan_revision"]
+
+
 # ---------------------------------------------------------------------------
 # service level
 # ---------------------------------------------------------------------------
@@ -218,12 +264,14 @@ def test_generate_endpoint_returns_503_with_fixed_text(monkeypatch):
         lambda: _BoomModel(RuntimeError(leaked)),
     )
 
-    resp = client.post(f"/api/story-tasks/{task_id}/plan/generate")
+    resp = client.post(f"/api/story-tasks/{task_id}/plan/generate",
+                       json=dict(SETTINGS, expected_plan_revision=0))
 
     assert resp.status_code == 503
     detail = resp.json()["detail"]
     assert detail["code"] == "MODEL_CALL_FAILED"
-    assert detail["reason"].startswith("规划模型调用失败")
+    # Fixed first-party text: no upstream text, no model class name, no secrets.
+    assert detail["reason"] == "规划或证据检查未完成，请核对设置后重试"
     assert FAKE_KEY not in resp.text
     assert "api_key" not in resp.text
 
@@ -235,6 +283,7 @@ def test_generate_endpoint_returns_503_with_fixed_text(monkeypatch):
 def test_feedback_model_failure_is_fixed_text_and_keeps_pending(monkeypatch):
     client, store, packs = _fresh_client(monkeypatch)
     task_id = _task_with_saved_plan(store, packs)
+    revision = _review_the_saved_plan(monkeypatch, client, store, packs, task_id)
 
     monkeypatch.setattr(
         plan_service,
@@ -243,23 +292,29 @@ def test_feedback_model_failure_is_fixed_text_and_keeps_pending(monkeypatch):
     )
 
     resp = client.post(
-        f"/api/story-tasks/{task_id}/feedback", json={"instruction": "更突出年轻传承人"}
+        f"/api/story-tasks/{task_id}/feedback",
+        json={"instruction": "更突出年轻传承人", "expected_plan_revision": revision},
     )
 
-    assert resp.status_code == 200
-    data = resp.json()["data"]
-    assert data["plan_revision"]["status"] == "FAILED"
-    assert data["plan_revision"]["code"] == "MODEL_CALL_FAILED"
-    assert "_EmptyMessageError" in data["plan_revision"]["message"]
+    # S1-4C: a failed revision is an HTTP error with fixed first-party text; the
+    # exception class name is no longer echoed at all.
+    assert resp.status_code == 503
+    detail = resp.json()["detail"]
+    assert detail["code"] == "MODEL_CALL_FAILED"
+    assert detail["reason"] == "规划或证据检查未完成，请核对设置后重试"
+    assert "_EmptyMessageError" not in resp.text
     # The invalidated plan is not resurrected and the revision stays pending.
-    assert data["planner_update_pending"] is True
-    assert data["task"]["plan"] is None
-    assert data["task"]["joint_confirmed"] is False
+    snap = client.get(f"/api/story-tasks/{task_id}").json()["data"]
+    assert snap["plan_update_pending"] is True
+    assert snap["plan"] is None
+    assert snap["feedback"] == ["更突出年轻传承人"]
+    assert snap["joint_confirmed"] is False
 
 
 def test_feedback_failure_never_leaks_credentials(monkeypatch):
     client, store, packs = _fresh_client(monkeypatch)
     task_id = _task_with_saved_plan(store, packs)
+    revision = _review_the_saved_plan(monkeypatch, client, store, packs, task_id)
 
     leaky = f"upstream 401: Authorization: Bearer {FAKE_KEY}"
     monkeypatch.setattr(
@@ -269,11 +324,12 @@ def test_feedback_failure_never_leaks_credentials(monkeypatch):
     )
 
     resp = client.post(
-        f"/api/story-tasks/{task_id}/feedback", json={"instruction": "改一下"}
+        f"/api/story-tasks/{task_id}/feedback",
+        json={"instruction": "改一下", "expected_plan_revision": revision},
     )
 
-    data = resp.json()["data"]
-    assert data["plan_revision"]["status"] == "FAILED"
+    assert resp.status_code == 503
+    assert resp.json()["detail"]["code"] == "MODEL_CALL_FAILED"
     assert FAKE_KEY not in resp.text
     assert "Bearer" not in resp.text
 
@@ -282,16 +338,21 @@ def test_feedback_records_instruction_without_fabricating_revision(monkeypatch):
     """A failed revision must not pretend the instruction was interpreted."""
     client, store, packs = _fresh_client(monkeypatch)
     task_id = _task_with_saved_plan(store, packs)
+    revision = _review_the_saved_plan(monkeypatch, client, store, packs, task_id)
     monkeypatch.setattr(
         plan_service, "_default_model", lambda: _BoomModel(TimeoutError())
     )
 
     resp = client.post(
-        f"/api/story-tasks/{task_id}/feedback", json={"instruction": "更口语化"}
+        f"/api/story-tasks/{task_id}/feedback",
+        json={"instruction": "更口语化", "expected_plan_revision": revision},
     )
-    data = resp.json()["data"]
+    assert resp.status_code == 503
 
-    assert data["feedback_recorded"] is True
-    assert data["planner_update_pending"] is True
-    assert data["task"]["feedback"] == ["更口语化"]
-    assert data["task"]["plan"] is None
+    snap = client.get(f"/api/story-tasks/{task_id}").json()["data"]
+    assert snap["feedback"] == ["更口语化"]
+    assert snap["plan_update_pending"] is True
+    assert snap["plan"] is None
+    # no revised plan was fabricated: the revision counter only moved by the
+    # invalidation itself, and there is no Plan to confirm
+    assert snap["workflow"]["plan_revision"] == revision + 1

@@ -64,6 +64,8 @@ def main(argv: list[str] | None = None) -> int:
     for name in _BLANK_ENV:
         os.environ[name] = ""
     os.environ["GATE_B_ENABLE_LIVE"] = "0"
+    os.environ["EVALUATION_ENABLE_LIVE"] = "0"
+    os.environ["REVISION_ENABLE_LIVE"] = "0"
 
     os.chdir(ROOT)
     if str(ROOT) not in sys.path:
@@ -76,7 +78,7 @@ def main(argv: list[str] | None = None) -> int:
     print(
         "[offline] model keys blanked: "
         + ", ".join(_BLANK_ENV)
-        + " | GATE_B_ENABLE_LIVE=0",
+        + " | GATE_B_ENABLE_LIVE=0 | EVALUATION_ENABLE_LIVE=0 | REVISION_ENABLE_LIVE=0",
         flush=True,
     )
     return int(pytest.main([*args, *DEFAULT_EXCLUDES]))

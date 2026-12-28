@@ -8,7 +8,7 @@ record:
 
 * it never modifies or creates a ``ContentVersion``;
 * it never calls the revision loop;
-* it never touches ``workflow_state_machine`` / Gate B / Gate C;
+* it never touches ``workflow_state_machine`` / Gate A / Gate B / Gate C;
 * it never publishes anything (``published`` is always ``False``).
 
 The human review ceiling is whatever P0.6 already established. Only an

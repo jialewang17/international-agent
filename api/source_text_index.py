@@ -113,6 +113,15 @@ class GoldRecallReport:
     missing_fact_ids: tuple[str, ...]
 
 
+def revision_tag_lines(source: str):
+    """Preserve offsets of pure tag lines omitted by the general prose extractor."""
+    for offset, _, body in _raw_lines(source):
+        line = body.strip()
+        if line and all(t.startswith("#") and len(t) > 1 for t in line.split()):
+            start = offset + len(body) - len(body.lstrip())
+            yield start, start + len(line), line, _normalize_text(line)
+
+
 def _raw_lines(source: str):
     """CR/LF/CRLF lines with exact original offsets."""
     for match in re.finditer(
@@ -425,6 +434,17 @@ def build_source_text_index(
             raise RuntimeError(
                 "sentence partition is not lossless"
             )
+
+    # Only a revision that explicitly submitted the entire tag line as a
+    # Claim may bind it. No arbitrary substring search or legacy reclassification.
+    if version.revision_of_evaluation_id:
+        for start, end, raw, normalized in revision_tag_lines(source):
+            cid = "clm_" + _fingerprint(normalized)
+            if cid in by_id and by_id[cid].text == normalized:
+                occurrences.append(ClaimOccurrence(
+                    version.evidence_pack_id, cid, start, end, raw,
+                    "SOURCE_EXACT" if raw == normalized else "WHITESPACE_NORMALIZED_SOURCE",
+                ))
 
     occurrences.sort(
         key=lambda occurrence: (
