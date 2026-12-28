@@ -1318,6 +1318,93 @@ def get_fact_lock(version_id: str, evaluation_id: str, task_id: str = ""):
     return {"ok": True, "data": snapshot}
 
 
+# --- S1-5D: read-only canonical views for the formal workbench -------------
+# These endpoints never mutate a Store, never write an evaluation or a review,
+# and never accept client-supplied gate/evidence/claim state. All data is read
+# from the current in-memory canonical Stores of this service session.
+
+@app.get("/api/content-versions")
+def list_content_versions(task_id: str = ""):
+    """List canonical content versions for one task in this service session."""
+    key = task_id.strip()
+    if not key:
+        raise HTTPException(status_code=400, detail="task_id is required")
+    versions = content_version_store.get_history(key)
+    return {
+        "ok": True,
+        "data": [version.model_dump(mode="json") for version in versions],
+        "persistence": "session_memory",
+    }
+
+
+@app.get("/api/content-versions/{version_id}")
+def get_content_version(version_id: str):
+    """Read one canonical content version without modifying it."""
+    try:
+        version = content_version_store.get_version(version_id.strip())
+    except VersioningError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"ok": True, "data": version.model_dump(mode="json")}
+
+
+@app.get("/api/evidence-packs/{pack_id}")
+def get_evidence_pack(pack_id: str):
+    """Read one canonical EvidencePack and its stored Claim snapshots."""
+    try:
+        pack = evidence_pack_store.get(pack_id.strip())
+    except EvidenceStoreError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    claims = claim_store.all(pack_id.strip())
+    return {
+        "ok": True,
+        "data": pack.model_dump(mode="json"),
+        "claims": [claim.model_dump(mode="json") for claim in claims],
+    }
+
+
+@app.get("/api/evaluations")
+def list_evaluations(content_version_id: str = "", task_id: str = ""):
+    """Read already committed evaluations so callers do not re-run models."""
+    version_key = content_version_id.strip()
+    task_key = task_id.strip()
+    if not version_key and not task_key:
+        raise HTTPException(
+            status_code=400, detail="content_version_id or task_id is required"
+        )
+    with EVALUATION_WRITE_LOCK:
+        committed = [
+            result for result in evaluation_result_store.all()
+            if (not version_key or result.content_version_id == version_key)
+            and (not task_key or result.task_id == task_key)
+        ]
+        rows = []
+        for result in committed:
+            sidecar = evaluation_audit_store.get(result.evaluation_id)
+            lock = fact_lock_store.get_snapshot(
+                result.content_version_id, result.evaluation_id
+            )
+            rows.append({
+                "data": result.model_dump(mode="json"),
+                "part1": sidecar.get("part1") if sidecar else None,
+                "step_audit": sidecar.get("step_audit") if sidecar else None,
+                "judge_execution": sidecar.get("judge_execution") if sidecar else None,
+                "trusted_context": sidecar.get("trusted_context") if sidecar else None,
+                "fact_lock": lock,
+            })
+    return {"ok": True, "data": rows}
+
+
+@app.get("/api/human-reviews/{task_id}/{version_id}/{evaluation_id}")
+def get_human_review(task_id: str, version_id: str, evaluation_id: str):
+    """Read the latest persisted human review decision, if any. Read-only."""
+    decision = human_review_store.latest_review_for(
+        task_id.strip(), version_id.strip(), evaluation_id.strip()
+    )
+    if decision is None:
+        raise HTTPException(status_code=404, detail="human review not found")
+    return {"ok": True, "data": decision.model_dump(mode="json")}
+
+
 class CoverageInspectRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

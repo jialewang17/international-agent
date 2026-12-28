@@ -30,6 +30,18 @@
       reviewInFlight: false,  // LIVE planning and candidate review
       evidenceResult: null,     // last validated gate-a/check response (per task/plan/pack)
       evidenceError: null,      // human-readable failure text for the Plan panel
+      // S1-5D: formal Create / Evaluation / Fact Lock / Revision state
+      // (all values originate from canonical backend responses).
+      createData: null,
+      activeRole: "target",      // "target" | "master"
+      evaluationBundle: null,
+      revisionResult: null,
+      versions: [],
+      createRunning: false,
+      evalRunning: false,
+      revisionRunning: false,
+      createError: null,
+      evalError: null,
     },
     ui: { stage: "DEFINE", preview: "instagram", ctxOpen: false, modal: false, lastEvent: "" },
   };
@@ -1045,6 +1057,11 @@
   }
 
   /* ---------------- CREATE ---------------- */
+  function shortId(id) {
+    const s = String(id || "");
+    return s.length > 14 ? s.slice(0, 8) + "…" + s.slice(-4) : s;
+  }
+
   function renderCreate() {
     const snap = currentSnapshot();
     const banner = $("#createGateB");
@@ -1057,6 +1074,9 @@
     const note = $("#genAdapterNote");
     const auditBtn = $("#btnGoAudit");
     const auditReason = $("#auditNextReason");
+    const roleSwitch = $("#liveRoleSwitch");
+    const versionInfo = $("#liveVersionInfo");
+    const genError = $("#genError");
 
     if (!snap) {
       banner.hidden = false;
@@ -1073,47 +1093,87 @@
 
     if (isDemo) {
       banner.hidden = true;
+      $("#createNotConnected").hidden = true;
+      roleSwitch.hidden = true;
+      versionInfo.hidden = true;
+      genError.hidden = true;
+      editor.readOnly = false;
+      $("#btnSaveContent").disabled = false;
       genBtn.disabled = false;
+      genBtn.textContent = "生成内容";
       note.textContent = "Generation Adapter：DEMO 使用本地演示器，产出的内容标注为 DEMO。";
+      auditReason.hidden = true;
     } else {
-      const canCreate = snap.workflow.stage === "CREATE" || snap.workflow.stage === "REVISE_AUDIT" || snap.workflow.stage === "APPROVE";
+      const wf = snap.workflow || {};
+      const stageOk = ["CREATE", "REVISE_AUDIT", "APPROVE"].includes(wf.stage);
+      const gateOk = isCurrentTrustedEvidencePass(wf) && isCurrentJointPass(snap);
+      const canCreate = stageOk && gateOk;
       banner.hidden = canCreate;
       if (!canCreate) {
-        bannerText.textContent = "当前阶段为 " + (snap.workflow.stage || "PLAN") +
-          "，证据状态 " + (snap.workflow.evidence_status || "NOT_EVALUATED") +
+        bannerText.textContent = "当前阶段为 " + (wf.stage || "PLAN") +
+          "，证据状态 " + (wf.evidence_status || "NOT_EVALUATED") +
           "。可信 Gate A 与人工确认 Gate B 都满足时后端才允许进入 Create。";
       }
-      genBtn.disabled = true;
-      note.textContent = "Generation Adapter：LIVE 工作台尚未连接正式生成接口。按钮不可用，本页不会写入内容版本。";
-      auditBtn.disabled = true;
-      auditReason.hidden = false;
-      auditReason.textContent = "没有内容版本，无法进入审计。";
+      $("#createNotConnected").hidden = true;
+      editor.readOnly = true;
+      $("#btnSaveContent").disabled = true;
+      note.textContent = "Generation Adapter：LIVE 调用 trigger-only 正式 Create；前端只读取后端确认状态与内容版本，正式稿件只读。";
+      genBtn.disabled = !canCreate || APP.live.createRunning || Boolean(APP.live.content);
+      genBtn.textContent = APP.live.createRunning ? "生成中…" : (APP.live.content ? "已生成正式内容" : "生成正式内容");
+      roleSwitch.hidden = !APP.live.createData;
+      versionInfo.hidden = !APP.live.createData;
+      if (APP.live.createData) {
+        const d = APP.live.createData;
+        $("#btnRoleMaster").classList.toggle("is-active", APP.live.activeRole === "master");
+        $("#btnRoleTarget").classList.toggle("is-active", APP.live.activeRole === "target");
+        versionInfo.innerHTML =
+          "<div>目标稿版本：<code>" + U.esc(d.content_version_id) + "</code></div>" +
+          "<div>中文母稿版本：<code>" + U.esc(d.master_content_version_id) + "</code></div>" +
+          "<div>EvidencePack：<code>" + U.esc(d.evidence_pack_id) + "</code> · Claim 数：" +
+          U.esc(String((d.claim_ids || []).length)) + "</div>";
+      }
+      if (APP.live.createError) {
+        genError.hidden = false;
+        genError.textContent = "生成失败：" + APP.live.createError;
+      } else if (APP.live.evalError) {
+        genError.hidden = false;
+        genError.textContent = "评价提示：" + APP.live.evalError;
+      } else {
+        genError.hidden = true;
+      }
+      auditBtn.disabled = !APP.live.content;
+      auditReason.hidden = Boolean(APP.live.content);
+      if (!APP.live.content) auditReason.textContent = "没有内容版本，无法进入审计。";
     }
 
     const content = isDemo ? snap.content : APP.live.content;
     if (content) {
       if (editor.value !== content.text) editor.value = content.text;
       badge.hidden = false;
-      badge.textContent = "v" + content.version;
-      genStatus.textContent = (content.label || "已生成") + " · 版本 v" + content.version;
+      badge.textContent = isDemo ? "v" + content.version : shortId(content.content_version_id || content.version);
+      genStatus.textContent = isDemo
+        ? (content.label || "已生成") + " · 版本 v" + content.version
+        : APP.live.genStatus || "正式内容已生成 · " + shortId(content.content_version_id);
       updatePreview(content.text);
       if (isDemo) { auditBtn.disabled = false; auditReason.hidden = true; }
     } else {
       badge.hidden = true;
       genStatus.textContent = APP.live.genStatus || "尚未生成";
     }
-    $("#editorMeta").textContent = content && content.savedAt ? "已保存 " + U.fmtTime(content.savedAt) : "未保存";
+    $("#editorMeta").textContent = isDemo && content && content.savedAt
+      ? "已保存 " + U.fmtTime(content.savedAt)
+      : (isDemo ? "未保存" : "LIVE 正式稿件只读（版本来自服务端）");
   }
 
   function updatePreview(text) {
     const t = text || "";
-    const tags = "#SuzhouEmbroidery #Craft";
+    const tags = APP.mode === "demo" ? "#SuzhouEmbroidery #Craft" : "";
     const box = $("#mockPreview");
     if (!t) { box.innerHTML = '<p class="wb-muted">生成后显示预览。</p>'; return; }
     box.className = "wb-mock" + (APP.ui.preview === "x" ? " is-x" : "");
     box.innerHTML = APP.ui.preview === "x"
-      ? "<p><strong>ChinaStory</strong> <span class=\"wb-muted\">@chinastory</span></p><p>" + U.esc(t) + "</p><p class=\"wb-muted\">" + tags + "</p>"
-      : "<p class=\"wb-muted\">chinastory_official</p><p>" + U.esc(t) + "</p><p class=\"wb-muted\">" + tags + "</p>";
+      ? "<p><strong>ChinaStory</strong> <span class=\"wb-muted\">@chinastory</span></p><p>" + U.esc(t) + "</p>" + (tags ? "<p class=\"wb-muted\">" + tags + "</p>" : "")
+      : "<p class=\"wb-muted\">chinastory_official</p><p>" + U.esc(t) + "</p>" + (tags ? "<p class=\"wb-muted\">" + tags + "</p>" : "");
   }
 
   function bindCreate() {
@@ -1122,72 +1182,110 @@
     $("#btnCopyContent").addEventListener("click", copyContent);
     $("#btnGoAudit").addEventListener("click", goAudit);
     $("#btnShowBlockReason").addEventListener("click", showBlockReason);
+    $("#btnRoleMaster").addEventListener("click", function () { switchLiveRole("master"); });
+    $("#btnRoleTarget").addEventListener("click", function () { switchLiveRole("target"); });
     $$(".wb-seg-btn[data-preview]").forEach(function (b) {
       b.addEventListener("click", function () {
         APP.ui.preview = b.getAttribute("data-preview");
         $$(".wb-seg-btn[data-preview]").forEach(function (x) { x.classList.toggle("is-active", x === b); });
-        const snap = currentSnapshot();
-        const content = APP.mode === "demo" ? snap && snap.content : APP.live.content;
+        const content = APP.mode === "demo" ? (currentSnapshot() && currentSnapshot().content) : APP.live.content;
         if (content) updatePreview(content.text);
       });
     });
+  }
+
+  async function switchLiveRole(role) {
+    const d = APP.live.createData;
+    if (!d || APP.mode !== "live") return;
+    const part = role === "master" ? d.master : d.target;
+    if (!part || !part.content) return;
+    APP.live.activeRole = role;
+    APP.live.content = {
+      text: part.content,
+      content_version_id: part.content_version_id,
+      version: shortId(part.content_version_id),
+      label: role === "master" ? "中文母稿" : "英语目标稿",
+    };
+    APP.live.genStatus = (role === "master" ? "中文母稿" : "英语目标稿") + " · " + shortId(part.content_version_id);
+    APP.live.evalError = null;
+    renderCreate();
+    renderAudit();
+    renderApprove();
+    try {
+      await loadEvaluationForVersion(part.content_version_id, true);
+      renderAudit();
+      renderApprove();
+    } catch (e) { /* read-only view errors are rendered by the adapter */ }
   }
 
   async function generateContent() {
     const btn = $("#btnGenerate");
     const snap = currentSnapshot();
     U.setLoading(btn, true);
-    $("#genStatus").textContent = "生成中…";
+    APP.live.createRunning = APP.mode === "live";
+    $("#genStatus").textContent = APP.mode === "live" ? "正在生成中文母稿与英语目标稿（真实模型）…" : "生成中…";
     try {
       const request = {
         task_id: snap && snap.task ? snap.task.task_id : null,
-        task_context: snap ? snap.task : null,
-        plan: snap ? snap.plan : null,
-        plan_version: snap && snap.workflow ? snap.workflow.plan_revision : 0,
-        evidence_refs: snap && snap.ground && snap.ground.sources ? snap.ground.sources.map(function (s) { return s.id || s.source_id; }) : [],
-        genre: snap && snap.task ? snap.task.genre : null,
-        language: snap && snap.task ? snap.task.language : null,
-        platform: snap && snap.task ? snap.task.platform : null,
-        requirements: snap && snap.task ? snap.task.user_requirements : "",
         mode: APP.mode,
       };
       const res = await global.WB.generation.generateContent(request, APP.mode);
       if (res.status === "NOT_CONNECTED") {
         APP.live.genStatus = "NOT_CONNECTED";
-        $("#genStatus").textContent = "NOT_CONNECTED · 生成 Skill 待接入";
-        U.toast("真实 Generation Skill 尚未接入", "bad");
+        APP.live.createError = "NOT_CONNECTED · 正式生成能力不可用";
+        $("#genStatus").textContent = APP.live.createError;
+        U.toast("正式生成能力不可用", "bad");
         return;
       }
       if (res.status !== "SUCCEEDED") {
+        APP.live.createError = res.error || "未知错误";
+        APP.live.genStatus = "生成失败";
         $("#genStatus").textContent = "生成失败";
-        U.toast("生成失败：" + (res.error || "未知错误"), "bad");
+        U.toast("生成失败：" + APP.live.createError, "bad");
         return;
       }
       if (APP.mode === "demo") {
         renderShell();
         renderCreate();
         U.toast("已生成 DEMO 示例内容");
+      } else if (!res.data) {
+        APP.live.createError = "INVALID_CREATE_RESPONSE";
+        U.toast("正式生成响应缺少版本数据", "bad");
       } else {
-        APP.live.content = { text: res.content, version: 1, label: "真实生成", content_version_id: res.content_version_id };
+        APP.live.createData = res.data;
+        APP.live.activeRole = "target";
+        APP.live.createError = null;
+        APP.live.evalError = null;
+        APP.live.revisionResult = null;
+        APP.live.content = {
+          text: res.content,
+          content_version_id: res.content_version_id,
+          version: shortId(res.content_version_id),
+          label: "英语目标稿",
+        };
+        APP.live.genStatus = "正式内容已生成 · " + shortId(res.content_version_id);
+        renderShell();
         renderCreate();
-        U.toast("已生成");
+        U.toast("正式生成完成，正在执行 Part 1 / Part 3 评价");
+        await runEvaluation({ auto: true });
+        setView("REVISE_AUDIT");
       }
     } finally {
+      APP.live.createRunning = false;
       U.setLoading(btn, false);
+      renderCreate();
     }
   }
 
   function saveContent() {
-    const text = $("#contentEditor").value;
-    if (APP.mode === "demo") {
-      global.WB.demo.saveContent(text);
-      renderShell();
-      renderCreate();
-    } else {
-      if (!APP.live.content) { U.toast("还没有内容", "bad"); return; }
-      APP.live.content = Object.assign({}, APP.live.content, { text: text, savedAt: new Date().toISOString() });
-      $("#editorMeta").textContent = "已保存 " + U.fmtTime(APP.live.content.savedAt);
+    if (APP.mode === "live") {
+      U.toast("LIVE 正式稿件只读：正式编辑接口未接通，不得沿用旧版本 ID 继续评价或修订。", "bad");
+      return;
     }
+    const text = $("#contentEditor").value;
+    global.WB.demo.saveContent(text);
+    renderShell();
+    renderCreate();
     U.toast("已保存编辑");
   }
 
@@ -1222,6 +1320,13 @@
   }
 
   /* ---------------- AUDIT ---------------- */
+  async function sha256Hex(text) {
+    const bytes = new TextEncoder().encode(String(text || ""));
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(digest))
+      .map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+  }
+
   function renderAudit() {
     const snap = currentSnapshot();
     const contentBox = $("#auditContent");
@@ -1231,66 +1336,332 @@
     const issuesBox = $("#evalIssues");
     const notConnected = $("#evalNotConnected");
     const evalSource = $("#evalSource");
+    const part1Detail = $("#part1Detail");
+    const factLockBox = $("#factLockBox");
+    const evidenceLinks = $("#evidenceLinks");
+    const evalSuggestions = $("#evalSuggestions");
+    const revisionResults = $("#revisionResults");
+    const versionHistory = $("#versionHistory");
+    const evalError = $("#evalError");
+    const isDemo = APP.mode === "demo";
 
-    if (!snap) {
-      contentBox.innerHTML = '<p class="wb-muted">还没有内容版本。</p>';
-      claimBox.innerHTML = "";
-      statusBox.innerHTML = '<li class="wb-muted">无核查数据。</li>';
-      return;
+    if (isDemo) {
+      part1Detail.innerHTML = "";
+      factLockBox.hidden = true;
+      evidenceLinks.innerHTML = "";
+      evalSuggestions.innerHTML = "";
+      revisionResults.innerHTML = "";
+      versionHistory.innerHTML = "";
+      evalError.hidden = true;
+      $("#part2Status").textContent = "NOT_CONNECTED";
+      $("#btnRunRevision").disabled = true;
+      $("#btnRunEval").disabled = false;
+      $("#btnRevise").disabled = false;
+      $("#reviseInstruction").disabled = false;
+      $("#revisionStatus").textContent = "仅 LIVE 支持正式自主修订";
+    } else {
+      $("#btnRevise").disabled = true;
+      $("#reviseInstruction").disabled = true;
+      $("#btnRunEval").disabled = APP.live.evalRunning || !APP.live.content;
+      $("#btnRunRevision").disabled = APP.live.revisionRunning || !APP.live.evaluationBundle || !APP.live.evaluationBundle.evaluation;
+      if (APP.live.evalError) {
+        evalError.hidden = false;
+        evalError.textContent = APP.live.evalError;
+      } else {
+        evalError.hidden = true;
+      }
     }
-    const content = APP.mode === "demo" ? snap.content : APP.live.content;
-    if (!content) {
+
+    if (!snap || !(isDemo ? snap.content : APP.live.content)) {
       contentBox.innerHTML = '<p class="wb-muted">还没有内容版本。真实流程需要先通过 Gate A 和 Gate B 才能进入 Create。</p>';
       claimBox.innerHTML = "";
       statusBox.innerHTML = "<li><span>Claim 提取</span><b>无内容</b></li>";
       evalGrid.innerHTML = "";
       issuesBox.innerHTML = "";
       notConnected.hidden = false;
+      evalSource.textContent = isDemo ? "示例评价" : "尚未评价";
+      part1Detail.innerHTML = "";
+      factLockBox.hidden = true;
+      evidenceLinks.innerHTML = "";
+      evalSuggestions.innerHTML = "";
       return;
     }
+
+    const content = isDemo ? snap.content : APP.live.content;
     contentBox.textContent = content.text;
-    const claims = APP.mode === "demo" ? snap.claims : [];
+
+    if (isDemo) {
+      const claims = snap.claims || [];
+      claimBox.innerHTML = claims.length
+        ? claims.map(function (c) {
+          const label = { EXTRACTED: "已提取", LOCATED: "已定位", BOUND: "已关联证据", VERIFIED: "已核验" }[c.status] || c.status;
+          return '<li class="wb-claim"><div>' + U.esc(c.text) + "</div>" +
+            '<div class="wb-claim-meta"><code>' + U.esc(c.id) + "</code><span>" + label + "</span>" +
+            (c.evidence && c.evidence.length ? "<span>证据：" + U.esc(c.evidence.join("、")) + "</span>" : "<span>无证据引用</span>") +
+            "<span>" + U.esc(c.note || "") + "</span></div></li>";
+        }).join("")
+        : '<li class="wb-muted">DEMO 无 Claim 数据。</li>';
+      const counts = claims.reduce(function (acc, c) { acc[c.status] = (acc[c.status] || 0) + 1; return acc; }, {});
+      statusBox.innerHTML = [
+        "<li><span>Claim 已提取</span><b>" + (counts.EXTRACTED || 0) + "</b></li>",
+        "<li><span>原文已定位</span><b>" + (counts.LOCATED || 0) + "</b></li>",
+        "<li><span>已关联证据</span><b>" + (counts.BOUND || 0) + "</b></li>",
+        "<li><span>证据支持已核验</span><b>0</b></li>",
+        "<li><span>尚未核验</span><b>" + claims.length + "</b></li>",
+      ].join("");
+      const evaluation = snap.evaluation;
+      if (!evaluation) {
+        notConnected.hidden = false;
+        evalGrid.innerHTML = "";
+        issuesBox.innerHTML = "";
+        evalSource.textContent = "示例评价";
+      } else {
+        notConnected.hidden = true;
+        evalGrid.innerHTML = evaluation.dimensions.map(function (d) {
+          return '<div class="wb-eval-dim"><h4>' + U.esc(d.code) + " · " + U.esc(d.name) + "</h4>" +
+            '<div class="wb-eval-score">' + U.esc(String(d.score)) + "</div><p>" + U.esc(d.reason) + "</p></div>";
+        }).join("");
+        issuesBox.innerHTML = (evaluation.issues || []).map(function (i) {
+          return '<div class="wb-issue' + (i.level === "bad" ? " is-bad" : "") + '">' + U.esc(i.text) + "</div>";
+        }).join("");
+        evalSource.textContent = evaluation.source || "示例评价";
+      }
+      return;
+    }
+
+    /* ---------------- LIVE: canonical backend results only ---------------- */
+    const bundle = APP.live.evaluationBundle || {};
+    const part1 = bundle.part1 || null;
+    const lock = bundle.fact_lock || null;
+    const traces = bundle.claim_traces || [];
+    const dims = bundle.dimensions || [];
+    const dimName = global.WB.evaluation.DIMENSION_NAME || {};
+    const items = (bundle.evidence_pack && bundle.evidence_pack.items) || [];
+    const sources = (bundle.evidence_pack && bundle.evidence_pack.sources) || [];
+    const itemById = {};
+    items.forEach(function (it) { itemById[it.evidence_id] = it; });
+    const srcById = {};
+    sources.forEach(function (s) { srcById[s.source_id] = s; });
+
+    const traceById = {};
+    traces.forEach(function (t) { traceById[t.claim_id] = t; });
+    const claims = ((bundle.claims || [])).filter(function (c) {
+      const ids = bundle.content_version && bundle.content_version.claim_ids;
+      return !ids || ids.length === 0 || ids.includes(c.claim_id);
+    });
     claimBox.innerHTML = claims.length
       ? claims.map(function (c) {
-        const label = { EXTRACTED: "已提取", LOCATED: "已定位", BOUND: "已关联证据", VERIFIED: "已核验" }[c.status] || c.status;
+        const trace = traceById[c.claim_id];
+        const evText = (c.evidence_ids || []).map(function (id) {
+          const it = itemById[id];
+          const excerpt = it && it.spans && it.spans.length ? it.spans[0].text : "";
+          return U.esc(id) + (excerpt ? "：" + U.esc(excerpt.slice(0, 140)) : "");
+        }).join("；");
         return '<li class="wb-claim"><div>' + U.esc(c.text) + "</div>" +
-          '<div class="wb-claim-meta"><code>' + U.esc(c.id) + "</code><span>" + label + "</span>" +
-          (c.evidence && c.evidence.length ? "<span>证据：" + U.esc(c.evidence.join("、")) + "</span>" : "<span>无证据引用</span>") +
-          "<span>" + U.esc(c.note || "") + "</span></div></li>";
+          '<div class="wb-claim-meta"><code>' + U.esc(c.claim_id) + "</code>" +
+          (trace ? "<span>Part 1：" + U.esc(trace.status) + "</span>" : "<span>Part 1：未记录</span>") +
+          "<span>" + (evText || "无证据引用") + "</span>" +
+          (trace && trace.detail ? "<span>" + U.esc(trace.detail) + "</span>" : "") +
+          "</div></li>";
       }).join("")
-      : '<li class="wb-muted">LIVE 未返回 Claim 结果（需要内容版本与提取服务）。</li>';
+      : '<li class="wb-muted">当前版本未返回 Claim 快照（证据包或 Claim Store 未绑定）。</li>';
 
-    const counts = claims.reduce(function (acc, c) { acc[c.status] = (acc[c.status] || 0) + 1; return acc; }, {});
+    const p1Status = part1 ? (part1.status || "UNKNOWN") : "NOT_EVALUATED";
     statusBox.innerHTML = [
-      "<li><span>Claim 已提取</span><b>" + (counts.EXTRACTED || 0) + "</b></li>",
-      "<li><span>原文已定位</span><b>" + (counts.LOCATED || 0) + "</b></li>",
-      "<li><span>已关联证据</span><b>" + (counts.BOUND || 0) + "</b></li>",
-      "<li><span>证据支持已核验</span><b>0</b></li>",
-      "<li><span>尚未核验</span><b>" + claims.length + "</b></li>",
+      "<li><span>Part 1 事实核验</span><b>" + U.esc(p1Status) + "</b></li>",
+      "<li><span>阻断 Claim</span><b>" + U.esc(String((part1 && part1.blocking_claim_ids || []).length)) + "</b></li>",
+      "<li><span>通过事实 Claim</span><b>" + U.esc(String((part1 && part1.passed_factual_claim_ids || []).length)) + "</b></li>",
+      "<li><span>Fact Lock 受保护事实</span><b>" + U.esc(String(lock && lock.fact_count !== undefined ? lock.fact_count : 0)) + "</b></li>",
+      "<li><span>Claim 快照</span><b>" + U.esc(String(claims.length)) + "</b></li>",
     ].join("");
 
-    const evaluation = APP.mode === "demo" ? snap.evaluation : APP.live.evaluation;
-    if (!evaluation) {
+    part1Detail.innerHTML = part1
+      ? '<p><strong>Part 1：</strong>' + U.esc(p1Status) +
+        (part1.semantic_status ? " · 语义：" + U.esc(part1.semantic_status) : "") +
+        (part1.preservation_status ? " · 保护：" + U.esc(part1.preservation_status) : "") + "</p>" +
+        (part1.blocking_claim_ids && part1.blocking_claim_ids.length
+          ? '<p class="wb-warn-text">阻断 Claim：' + U.esc(part1.blocking_claim_ids.join("、")) + "</p>" : "") +
+        (part1.reason ? '<p class="wb-muted">' + U.esc(part1.reason) + "</p>" : "")
+      : '<p class="wb-muted">尚无 Part 1 核验结果。</p>';
+
+    if (lock && lock.fact_count !== undefined) {
+      factLockBox.hidden = false;
+      factLockBox.innerHTML = "<h3>Fact Lock · " + U.esc(String(lock.fact_count)) + " 条受保护事实</h3>" +
+        '<p class="wb-muted">版本 <code>' + U.esc(shortId(lock.version_id)) + "</code> · 评价 <code>" +
+        U.esc(shortId(lock.evaluation_id)) + "</code> · SHA-256 <code>" + U.esc(shortId(lock.content_sha256)) + "</code></p>" +
+        (lock.facts || []).map(function (f) {
+          const evHtml = (f.evidence || []).map(function (ev) {
+            const src = srcById[ev.source_ref];
+            const link = src && src.uri
+              ? '<a href="' + U.esc(src.uri) + '" target="_blank" rel="noopener">' + U.esc(src.title || src.uri) + "</a>"
+              : U.esc(ev.source_ref || "来源未标注");
+            return '<div class="wb-quote">证据 <code>' + U.esc(ev.evidence_id) + "</code> · " + link +
+              (ev.source_locator ? " · " + U.esc(ev.source_locator) : "") +
+              '<br>原文：' + U.esc(ev.original_excerpt || "（无原文摘录）") + "</div>";
+          }).join("");
+          return '<div class="wb-factlock-item"><strong>' + U.esc(f.statement) + "</strong>" +
+            '<div class="wb-claim-meta"><code>' + U.esc(f.claim_id) + "</code></div>" + evHtml + "</div>";
+        }).join("");
+    } else {
+      factLockBox.hidden = false;
+      factLockBox.innerHTML = '<p class="wb-muted">未生成 Fact Lock：Part 1 未通过或尚无评价，不伪造受保护事实。</p>';
+    }
+
+    evidenceLinks.innerHTML = sources.length
+      ? "<h3>证据原文与来源（本地 EvidencePack）</h3><ul>" + sources.map(function (s) {
+        return "<li><code>" + U.esc(s.source_id) + "</code> " + U.esc(s.title || s.source_id) +
+          (s.source_type ? "（" + U.esc(s.source_type) + "）" : "") +
+          (s.uri ? ' · <a href="' + U.esc(s.uri) + '" target="_blank" rel="noopener">来源链接</a>' : "") + "</li>";
+      }).join("") + "</ul>"
+      : '<p class="wb-muted">当前未加载证据包来源。</p>';
+
+    const evaluation = bundle.evaluation || null;
+    if (!evaluation || !dims.length) {
       notConnected.hidden = false;
       evalGrid.innerHTML = "";
       issuesBox.innerHTML = "";
-      evalSource.textContent = "Evaluation Skill 待接入";
+      evalSuggestions.innerHTML = "";
+      evalSource.textContent = evaluation ? "Part 1 阻断 · 无 Part 3 评分" : "尚未评价";
+      $("#part2Status").textContent = "NOT_CONNECTED";
     } else {
-      notConnected.hidden = false;
-      evalGrid.innerHTML = evaluation.dimensions.map(function (d) {
-        return '<div class="wb-eval-dim"><h4>' + U.esc(d.code) + " · " + U.esc(d.name) + "</h4>" +
-          '<div class="wb-eval-score">' + U.esc(String(d.score)) + "</div><p>" + U.esc(d.reason) + "</p></div>";
+      notConnected.hidden = true;
+      evalSource.textContent = (bundle.evaluation_id ? shortId(bundle.evaluation_id) : "") +
+        (bundle.rubric_version ? " · " + bundle.rubric_version : "") + (bundle.reused ? " · 读取已有评价" : " · 本次评价");
+      evalGrid.innerHTML = dims.map(function (d) {
+        const name = dimName[d.dimension_id] || d.dimension_id;
+        return '<div class="wb-eval-dim"><h4>' + U.esc(d.dimension_id) + " · " + U.esc(name) + "</h4>" +
+          '<div class="wb-eval-score">' + U.esc(String(d.score)) + "</div>" +
+          "<p>" + U.esc(d.rationale || "") + "</p>" +
+          (d.problems && d.problems.length ? "<p class=\"wb-warn-text\">问题：" + U.esc(d.problems.join("；")) + "</p>" : "") +
+          (d.revision_suggestion ? '<p class="wb-muted">建议：' + U.esc(d.revision_suggestion) + "</p>" : "") + "</div>";
       }).join("");
-      issuesBox.innerHTML = (evaluation.issues || []).map(function (i) {
-        return '<div class="wb-issue' + (i.level === "bad" ? " is-bad" : "") + '">' + U.esc(i.text) + "</div>";
-      }).join("");
-      evalSource.textContent = evaluation.source || "示例评价";
+      const prio = (bundle.priority_issues || []).map(function (i) {
+        return '<div class="wb-issue is-bad"><strong>' + U.esc(i.severity || "ISSUE") + " · " +
+          U.esc(i.dimension_id || "") + "</strong> " + U.esc(i.problem || "") +
+          (i.reason ? "（" + U.esc(i.reason) + "）" : "") + "</div>";
+      });
+      const legacy = (bundle.issues || []).map(function (t) { return '<div class="wb-issue">' + U.esc(t) + "</div>"; });
+      issuesBox.innerHTML = prio.concat(legacy).join("");
+      evalSuggestions.innerHTML = (bundle.revision_suggestions || []).length
+        ? "<h3>修订建议（评价发现，非可执行指令）</h3><ul>" + (bundle.revision_suggestions || []).map(function (s) {
+          return "<li><strong>" + U.esc(dimName[s.target_dimension] || s.target_dimension) + "</strong> · " +
+            U.esc(s.problem || "") + " → " + U.esc(s.instruction || "") +
+            (s.requires_fact_recheck ? "（需事实复核）" : "") + "</li>";
+        }).join("") + "</ul>"
+        : "";
+      $("#part2Status").textContent = bundle.part2_status || "NOT_CONNECTED";
     }
+
+    renderRevisionResults();
+    renderVersionHistory();
+  }
+
+  function renderRevisionResults() {
+    const box = $("#revisionResults");
+    const status = $("#revisionStatus");
+    const r = APP.live.revisionResult;
+    if (APP.live.revisionRunning) {
+      status.textContent = "正在优化…（同步接口，完成后展示各轮真实记录）";
+      box.innerHTML = "";
+      return;
+    }
+    if (!r) {
+      status.textContent = "尚未执行";
+      box.innerHTML = "";
+      return;
+    }
+    status.textContent = "修订状态：" + U.esc(r.status) + " · " + U.esc(shortId(r.revision_id));
+    const iterations = r.iterations || [];
+    const baseScores = (r.base_evaluation && r.base_evaluation.dimensions) || [];
+    const newScores = (r.new_evaluation && r.new_evaluation.dimensions) || [];
+    const scoreTable = newScores.length
+      ? "<h4>修订前后六维评分对比</h4><ul>" + newScores.map(function (d) {
+        const before = baseScores.find(function (b) { return b.dimension_id === d.dimension_id; });
+        return "<li>" + U.esc(d.dimension_id) + "：" + U.esc(before ? String(before.score) : "—") +
+          " → <strong>" + U.esc(String(d.score)) + "</strong></li>";
+      }).join("") + "</ul>"
+      : "";
+    box.innerHTML =
+      '<div class="wb-revision-round"><h4>修订结果 · ' + U.esc(r.status) + "</h4>" +
+      "<p>基类版本 <code>" + U.esc(shortId(r.base_version_id)) + "</code> → 新版本 <code>" +
+      U.esc(shortId(r.new_version_id)) + "</code> · 新评价 <code>" + U.esc(shortId(r.new_evaluation_id)) + "</code></p>" +
+      "<p>Fact Lock：" + (r.fact_lock && r.fact_lock.fact_count !== undefined
+        ? U.esc(String(r.fact_lock.fact_count)) + " 条受保护事实"
+        : U.esc(r.fact_lock && r.fact_lock.status ? r.fact_lock.status : "未建立")) + "</p>" +
+      scoreTable +
+      (iterations.length ? "<h4>真实轮次记录（" + iterations.length + " 轮）</h4>" + iterations.map(function (it, idx) {
+        return '<div class="wb-revision-round"><h5>第 ' + (idx + 1) + ' 轮 · ' + U.esc(it.status || it.stop_reason || "") + "</h5>" +
+          (it.content || it.new_content ? "<pre>" + U.esc(it.content || it.new_content) + "</pre>" : "") +
+          "<p class=\"wb-muted\">" + U.esc(JSON.stringify(it).slice(0, 600)) + "</p></div>";
+      }).join("") : "") +
+      "</div>";
+  }
+
+  function renderVersionHistory() {
+    const box = $("#versionHistory");
+    const versions = APP.live.versions || [];
+    if (APP.mode !== "live" || !versions.length) { box.innerHTML = ""; return; }
+    box.innerHTML = "<h3>当前服务会话内容版本（内存 Store，不跨重启持久化）</h3><ul>" +
+      versions.map(function (v) {
+        const active = APP.live.content && APP.live.content.content_version_id === v.content_version_id;
+        return "<li><code>" + U.esc(shortId(v.content_version_id)) + "</code> · " +
+          U.esc(v.content_role || "legacy") + " · " + U.esc(v.language || "—") +
+          " · " + U.esc(v.status || "Draft") + (active ? " · <strong>当前显示</strong>" : "") +
+          ' · <button type="button" class="wb-link-btn" data-view-version="' + U.esc(v.content_version_id) + '">查看</button></li>';
+      }).join("") + "</ul>";
+    $$("[data-view-version]").forEach(function (b) {
+      b.addEventListener("click", function () { viewVersion(b.getAttribute("data-view-version")); });
+    });
+  }
+
+  async function refreshVersionHistory() {
+    if (APP.mode !== "live" || !APP.live.taskId) return;
+    const res = await global.WB.storyApi.listContentVersions(APP.live.taskId);
+    if (res.ok && Array.isArray(res.data)) {
+      APP.live.versions = res.data;
+      renderVersionHistory();
+    }
+  }
+
+  async function loadEvaluationForVersion(versionId, readOnly) {
+    if (APP.mode !== "live" || !versionId) return;
+    const bundle = await global.WB.evaluation.loadFormalBundle(
+      versionId, APP.live.taskId || "", "", Boolean(readOnly)
+    );
+    if (bundle.status === "SUCCEEDED") {
+      APP.live.evaluationBundle = bundle;
+      APP.live.evalError = null;
+    } else if (bundle.status === "FAILED") {
+      APP.live.evalError = bundle.error || "评价读取失败";
+    }
+    renderAudit();
+    renderApprove();
+    return bundle;
+  }
+
+  async function viewVersion(versionId) {
+    const v = (APP.live.versions || []).find(function (x) { return x.content_version_id === versionId; });
+    if (!v) { U.toast("版本不在当前会话中", "bad"); return; }
+    APP.live.activeRole = v.content_role === "master" ? "master" : "target";
+    APP.live.content = {
+      text: v.content,
+      content_version_id: v.content_version_id,
+      version: shortId(v.content_version_id),
+      label: v.content_role === "master" ? "中文母稿" : "目标稿",
+    };
+    APP.live.revisionResult = null;
+    APP.live.genStatus = "查看版本 " + shortId(v.content_version_id);
+    renderCreate();
+    renderAudit();
+    renderApprove();
+    await loadEvaluationForVersion(v.content_version_id, true);
+    U.toast("已切换到 " + shortId(v.content_version_id) + "（仅当前服务会话内存）");
   }
 
   function bindAudit() {
     $("#btnRevise").addEventListener("click", reviseContent);
-    $("#btnRunEval").addEventListener("click", runEvaluation);
+    $("#btnRunEval").addEventListener("click", function () { runEvaluation({}); });
+    $("#btnRunRevision").addEventListener("click", runRevision);
     $("#btnGoApprove").addEventListener("click", function () {
       if (APP.mode === "demo") {
         global.WB.demo.getState().stage = "APPROVE";
@@ -1302,37 +1673,95 @@
     });
   }
 
-  async function runEvaluation() {
+  async function runEvaluation(opts) {
     const snap = currentSnapshot();
     const btn = $("#btnRunEval");
-    const content = APP.mode === "demo" ? snap && snap.content : APP.live.content;
-    if (!content) { U.toast("没有内容版本，无法评价", "bad"); return; }
-    U.setLoading(btn, true);
-    try {
-      const request = {
-        task_id: snap && snap.task ? snap.task.task_id : null,
-        content_version_id: APP.mode === "demo" ? "demo-content-v" + content.version : (content.content_version_id || null),
-        content: content.text,
-        task_context: snap ? snap.task : null,
-        plan: snap ? snap.plan : null,
-        mode: APP.mode,
-      };
-      const res = await global.WB.evaluation.evaluateContent(request, APP.mode);
-      if (res.status === "NOT_CONNECTED") {
-        if (APP.mode === "demo") { U.toast("DEMO 评价失败", "bad"); return; }
-        U.toast("Evaluation Skill 待接入（NOT_CONNECTED）", "bad");
-        return;
-      }
-      if (APP.mode === "demo") {
+    if (APP.mode === "demo") {
+      if (!snap || !snap.content) { U.toast("没有内容版本，无法评价", "bad"); return; }
+      U.setLoading(btn, true);
+      try {
+        await global.WB.evaluation.evaluateContent({
+          task_id: snap.task && snap.task.task_id,
+          content_version_id: "demo-content-v" + snap.content.version,
+          mode: "demo",
+        }, "demo");
         renderShell();
         renderAudit();
         U.toast("已生成示例评价（DEMO，非真实 Skill）");
+      } finally { U.setLoading(btn, false); }
+      return;
+    }
+    const content = APP.live.content;
+    if (!content || !content.content_version_id) { U.toast("没有正式内容版本，无法评价", "bad"); return; }
+    APP.live.evalRunning = true;
+    renderAudit();
+    $("#evalNotConnected").hidden = false;
+    $("#evalNotConnected").innerHTML = "<strong>正在执行 Part 1 / Part 3 评价…</strong><p>读取已有评价或调用真实评价模型，不生成虚假分数。</p>";
+    try {
+      const expectedSha256 = await sha256Hex(content.text);
+      const bundle = await global.WB.evaluation.evaluateContent({
+        task_id: APP.live.taskId,
+        content_version_id: content.content_version_id,
+        expected_content_sha256: expectedSha256,
+        mode: "live",
+      }, "live");
+      if (bundle.status === "SUCCEEDED") {
+        APP.live.evaluationBundle = bundle;
+        APP.live.evalError = null;
+        U.toast(bundle.reused
+          ? "已读取已有评价：" + (bundle.result_status || "")
+          : "评价完成：" + (bundle.result_status || ""));
       } else {
-        APP.live.evaluation = res;
-        renderAudit();
+        APP.live.evalError = bundle.error || "评价失败";
+        U.toast(APP.live.evalError, "bad");
       }
+      await refreshVersionHistory();
+      renderAudit();
+      renderApprove();
     } finally {
-      U.setLoading(btn, false);
+      APP.live.evalRunning = false;
+      $("#evalNotConnected").innerHTML = "<strong>尚无真实评价</strong><p>未评价或被 Part 1 阻断的内容不生成任何分数。DEMO 模式展示的是标注为「示例评价」的交互示意。</p>";
+      renderAudit();
+    }
+  }
+
+  async function runRevision() {
+    if (APP.mode !== "live") { U.toast("DEMO 请使用上方修改说明", "bad"); return; }
+    const bundle = APP.live.evaluationBundle;
+    const content = APP.live.content;
+    if (!bundle || !bundle.evaluation || !bundle.evaluation_id || !content) {
+      U.toast("需要已评价的正式内容版本才能执行自主修订", "bad"); return;
+    }
+    if (APP.live.revisionRunning) return;
+    APP.live.revisionRunning = true;
+    $("#revisionStatus").textContent = "正在优化…（后端同步接口，完成后展示各轮真实记录）";
+    renderAudit();
+    try {
+      const expectedSha256 = await sha256Hex(content.text);
+      const res = await global.WB.storyApi.runRevision({
+        content_version_id: content.content_version_id,
+        evaluation_id: bundle.evaluation_id,
+        task_id: APP.live.taskId || "",
+        expected_content_sha256: expectedSha256,
+        max_iterations: 1,
+      });
+      if (!res.ok) {
+        const err = res.error || {};
+        APP.live.evalError = "自主修订失败：" + (err.code ? err.code + ": " : "") + (err.message || "");
+        $("#revisionStatus").textContent = "修订失败：" + (err.code || "REVISION_FAILED");
+        U.toast(APP.live.evalError, "bad");
+        return;
+      }
+      APP.live.revisionResult = res.data;
+      APP.live.evalError = null;
+      if (res.data && res.data.new_version_id) {
+        await refreshVersionHistory();
+        await loadEvaluationForVersion(res.data.new_version_id, true);
+      }
+      U.toast("自主修订完成：" + (res.data && res.data.status ? res.data.status : "OK"));
+    } finally {
+      APP.live.revisionRunning = false;
+      renderAudit();
     }
   }
 
@@ -1350,7 +1779,7 @@
         renderCreate();
         U.toast("已生成新版本，旧核查状态不复用");
       } else {
-        U.toast("LIVE 修改需要真实版本服务，当前未接入", "bad");
+        U.toast("LIVE 自由文本修改意见未接通：请使用「执行自主优化与复评」。", "bad");
       }
     } finally {
       U.setLoading(btn, false);
@@ -1377,17 +1806,28 @@
     contentBox.textContent = content ? content.text : "还没有内容版本。";
 
     const plan = snap.plan;
+    const isDemo = APP.mode === "demo";
+    const bundle = APP.live.evaluationBundle || {};
+    const p1Status = isDemo ? "示例：4 条 Claim，0 条已核验"
+      : (bundle.part1 ? bundle.part1.status || "UNKNOWN" : "尚未核验");
+    const evalStatus = isDemo ? "示例评价（非真实 Skill）"
+      : (bundle.evaluation ? (bundle.result_status || "已评价") + " · " + shortId(bundle.evaluation_id) : "尚未评价");
+    const issues = isDemo ? "工时说法缺一手来源；人物细节需真实访谈"
+      : ((bundle.priority_issues || []).length ? bundle.priority_issues.map(function (i) { return i.problem || i.dimension_id || ""; }).join("；") : "—");
+    const lock = isDemo ? null : bundle.fact_lock;
     summary.innerHTML = [
       "<dt>任务</dt><dd>" + U.esc((snap.task && snap.task.topic) || "—") + "</dd>",
       "<dt>方案</dt><dd>" + U.esc(plan ? plan.title + "（v" + plan.version + "）" : "—") + "</dd>",
-      "<dt>内容版本</dt><dd>" + U.esc(content ? "v" + content.version : "—") + "</dd>",
-      "<dt>事实核查</dt><dd>" + (APP.mode === "demo" ? "示例：4 条 Claim，0 条已核验" : "无真实核查结果") + "</dd>",
-      "<dt>内容评价</dt><dd>" + (APP.mode === "demo" ? "示例评价（非真实 Skill）" : "Evaluation Skill 待接入") + "</dd>",
-      "<dt>未解决问题</dt><dd>" + (APP.mode === "demo" ? "工时说法缺一手来源；人物细节需真实访谈" : "—") + "</dd>",
-      "<dt>Gate C</dt><dd>" + (snap.approved ? "已批准（DEMO）" : "未批准") + "</dd>",
+      "<dt>内容版本</dt><dd>" + U.esc(content ? (isDemo ? "v" + content.version : shortId(content.content_version_id)) : "—") + "</dd>",
+      "<dt>Part 1 事实核验</dt><dd>" + U.esc(p1Status) + "</dd>",
+      "<dt>Fact Lock</dt><dd>" + U.esc(lock && lock.fact_count !== undefined ? String(lock.fact_count) + " 条受保护事实" : "未建立") + "</dd>",
+      "<dt>内容评价</dt><dd>" + U.esc(evalStatus) + "</dd>",
+      "<dt>Part 2</dt><dd>NOT_CONNECTED</dd>",
+      "<dt>未解决问题</dt><dd>" + U.esc(issues) + "</dd>",
+      "<dt>Gate C</dt><dd>" + (isDemo && snap.approved ? "已批准（DEMO）" : "未批准（fail-closed）") + "</dd>",
     ].join("");
 
-    if (APP.mode === "demo") {
+    if (isDemo) {
       gap.hidden = true;
       approveBtn.disabled = !content || Boolean(snap.approved);
       reason.textContent = snap.approved ? "" : "DEMO 模式允许完成模拟审核。";
@@ -1396,7 +1836,7 @@
     } else {
       gap.hidden = false;
       approveBtn.disabled = true;
-      reason.textContent = "LIVE 不可用：需要真实内容版本、评价记录与 persisted 人工 ACCEPT 绑定。";
+      reason.textContent = "LIVE 保持 Gate C 阻断：需要可信人工审核身份与服务端持久化 ACCEPT 精确绑定；本轮未接入身份验证，不得由前端伪造。";
       done.hidden = true;
     }
   }
@@ -1473,6 +1913,22 @@
     if (res.ok) {
       APP.live.snapshot = res.data;
       APP.ui.stage = res.data.workflow.stage;
+      await refreshVersionHistory();
+      const target = (APP.live.versions || []).slice().reverse().find(function (v) {
+        return v.content_role === "target";
+      });
+      if (target) {
+        APP.live.createData = null;
+        APP.live.activeRole = "target";
+        APP.live.content = {
+          text: target.content,
+          content_version_id: target.content_version_id,
+          version: shortId(target.content_version_id),
+          label: "英语目标稿",
+        };
+        APP.live.genStatus = "已恢复当前会话版本 " + shortId(target.content_version_id);
+        await loadEvaluationForVersion(target.content_version_id, true);
+      }
     } else {
       APP.live.snapshot = null;
       localStorage.removeItem("wb.live.taskId");

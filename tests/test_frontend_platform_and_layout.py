@@ -40,6 +40,8 @@ const ctx = {
   setTimeout,
   clearTimeout,
   AbortController,
+  URLSearchParams,
+  encodeURIComponent,
   fetch: () => { throw new Error("network disabled in this harness"); },
 };
 ctx.window.window = ctx.window;
@@ -116,8 +118,12 @@ load("evaluation-adapter.js");
   captured.length = 0;
   const ev = ctx.window.WB.evaluation;
   ev.endpoint = "/api/evaluation/run";
-  await ev.evaluateContent({ task_id: "t-1", content: "abc", platform: "x", task_context: { platform: "x" } }, "live");
-  report.evaluateBody = captured[0] ? captured[0].body : null;
+  await ev.evaluateContent({
+    task_id: "t-1", content_version_id: "cv-1", content: "abc",
+    platform: "x", task_context: { platform: "x" },
+  }, "live");
+  report.evaluateUrls = captured.map(c => c.url);
+  report.evaluateBody = captured.find(c => c.url.indexOf("/api/evaluations/run") >= 0).body;
 
   const original = { platform: "x", task_context: { platform: "x" } };
   const copy = U.normalizePlatformRequest(original);
@@ -181,14 +187,18 @@ def test_confirmation_sends_the_backend_platform_id(js_report):
 
 
 def test_capability_requests_are_normalized_before_they_leave_the_browser(js_report):
-    body = js_report["generateBody"]
-    assert body["platform"] == "twitter"
-    assert body["task_context"]["platform"] == "twitter"
+    # Formal Create and Evaluation are canonical Store bindings: the trigger
+    # body carries no client-supplied platform or task context. Platform
+    # normalization is still exercised before leaving the browser (echo).
+    assert js_report["generateBody"] == {}
     assert js_report["generateEcho"]["platform"] == "twitter"
 
+    assert js_report["evaluateUrls"][0].startswith("/api/evaluations?")
     evaluated = js_report["evaluateBody"]
-    assert evaluated["platform"] == "twitter"
-    assert evaluated["task_context"]["platform"] == "twitter"
+    assert evaluated["task_id"] == "t-1"
+    assert evaluated["content_version_id"] == "cv-1"
+    assert "platform" not in evaluated
+    assert "task_context" not in evaluated
 
 
 def test_normalization_never_mutates_the_caller_object(js_report):

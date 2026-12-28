@@ -50,7 +50,7 @@ def test_workbench_render_views_cover_all_stages():
     assert "confirm" in js and "enterCreate" in js
     # The UI must say so explicitly when a live capability is missing.
     assert "NOT_CONNECTED" in js
-    assert "待接入" in js
+    assert "尚未评价" in js
 
 
 def test_demo_adapter_is_network_free_and_isolated():
@@ -94,7 +94,12 @@ def test_adapters_expose_unified_capability_contract():
     assert "generateContent" in gen
     assert "evaluateContent" in ev
     assert "content_version_id" in gen
-    assert '"D1"' in ev and '"D6"' in ev
+    for dim in [
+        "cross_cultural_comprehensibility", "cultural_expression_quality",
+        "audience_fit", "narrative_engagement_potential",
+        "genre_platform_fit", "naturalness_non_sloganeering",
+    ]:
+        assert '"' + dim + '"' in ev, dim
 
 
 def test_legacy_tool_ui_is_preserved():
@@ -657,8 +662,8 @@ def test_gate_rail_and_panel_share_one_trusted_rule():
     rule_at = js.index("function isCurrentTrustedEvidencePass(wf)")
     assert js.index("function stageStatus(stage)") < rule_at < js.index("function gateView()")
     assert js.count("function isCurrentTrustedEvidencePass(wf)") == 1
-    # definition + gate rail + Gate A panel + Plan view "next step" flag
-    assert js.count("isCurrentTrustedEvidencePass(") == 4
+    # definition + gate rail + Gate A panel + Plan view "next step" flag + Create gate
+    assert js.count("isCurrentTrustedEvidencePass(") == 5
 
     view = js[js.index("function gateView()"): js.index("function setView(")]
     assert "if (isCurrentTrustedEvidencePass(snap.workflow)) {" in view

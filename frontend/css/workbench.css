@@ -584,3 +584,50 @@ code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-si
 }
 .wb-gateb-details ul { margin: 6px 0 0; padding-left: 20px; }
 .wb-gateb-details li { margin: 2px 0; }
+
+/* ---- S1-5D: formal Create / Evaluation / Fact Lock / Revision views ---- */
+.wb-version-meta {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--wb-line);
+  border-radius: var(--wb-radius-sm);
+  background: #FBFCFB;
+  font-size: 12px;
+  line-height: 1.6;
+  word-break: break-all;
+}
+.wb-version-meta code { font-size: 11px; }
+#liveRoleSwitch { margin: 8px 0 4px; gap: 6px; }
+#liveRoleSwitch .wb-seg-btn { border: 1px solid var(--wb-line); padding: 4px 10px; }
+#contentEditor[readonly] { background: #F7F8F6; color: var(--wb-ink); }
+.wb-factlock-item {
+  border: 1px solid var(--wb-line);
+  border-radius: var(--wb-radius-sm);
+  padding: 8px 10px;
+  margin: 8px 0;
+  font-size: 13px;
+}
+.wb-factlock-item .wb-quote {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-left: 3px solid var(--wb-gold);
+  background: #FBFCFB;
+  font-size: 12px;
+}
+.wb-revision-round {
+  border: 1px solid var(--wb-line);
+  border-radius: var(--wb-radius-sm);
+  padding: 10px 12px;
+  margin: 10px 0;
+  font-size: 13px;
+}
+.wb-revision-round h4 { margin: 0 0 6px; }
+.wb-revision-round pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 6px 0;
+  padding: 8px;
+  background: #F7F8F6;
+  border-radius: 6px;
+  font-size: 12px;
+}

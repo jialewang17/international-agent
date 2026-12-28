@@ -49,7 +49,7 @@
 
     generatePlanCandidates: function (taskId, settings, version) {
       return call("POST", "/" + encodeURIComponent(taskId) + "/plan/generate",
-        planSettings(settings, version), 420000);
+        planSettings(settings, version), 900000);
     },
 
     sendFeedback: function (taskId, instruction, version) {
@@ -90,6 +90,73 @@
         { expected_plan_revision: version });
     },
 
+    /* POST /{id}/create — trigger-only FormalCreateRequest. The backend reads
+       the confirmed task, Plan, Gate A/B and EvidencePack from canonical
+       Stores. No generation parameters, drafts, version IDs or claims are
+       accepted from the client. */
+    createContent: function (taskId) {
+      return call("POST", "/" + encodeURIComponent(taskId) + "/create", {}, 900000);
+    },
+
+    /* Formal evaluation, revision and canonical read-only views. All bodies
+       follow the backend Pydantic models with extra="forbid". */
+    runEvaluation: function (payload) {
+      return U.getJSON("/api/evaluations/run", {
+        method: "POST", body: payload, timeout: 900000,
+      }).then(unwrap);
+    },
+
+    listEvaluations: function (contentVersionId, taskId) {
+      const q = new URLSearchParams();
+      if (contentVersionId) q.set("content_version_id", contentVersionId);
+      if (taskId) q.set("task_id", taskId);
+      return U.getJSON("/api/evaluations?" + q.toString(), { timeout: 60000 }).then(unwrap);
+    },
+
+    getEvaluation: function (evaluationId, taskId) {
+      const q = taskId ? "?task_id=" + encodeURIComponent(taskId) : "";
+      return U.getJSON("/api/evaluations/" + encodeURIComponent(evaluationId) + q,
+        { timeout: 60000 }).then(unwrap);
+    },
+
+    getFactLock: function (versionId, evaluationId, taskId) {
+      const q = taskId ? "?task_id=" + encodeURIComponent(taskId) : "";
+      return U.getJSON("/api/fact-locks/" + encodeURIComponent(versionId) + "/" +
+        encodeURIComponent(evaluationId) + q, { timeout: 60000 }).then(unwrap);
+    },
+
+    runRevision: function (payload) {
+      return U.getJSON("/api/revisions/run", {
+        method: "POST", body: payload, timeout: 900000,
+      }).then(unwrap);
+    },
+
+    getRevision: function (revisionId) {
+      return U.getJSON("/api/revisions/" + encodeURIComponent(revisionId),
+        { timeout: 60000 }).then(unwrap);
+    },
+
+    listContentVersions: function (taskId) {
+      return U.getJSON("/api/content-versions?task_id=" + encodeURIComponent(taskId),
+        { timeout: 60000 }).then(unwrap);
+    },
+
+    getContentVersion: function (versionId) {
+      return U.getJSON("/api/content-versions/" + encodeURIComponent(versionId),
+        { timeout: 60000 }).then(unwrap);
+    },
+
+    getEvidencePack: function (packId) {
+      return U.getJSON("/api/evidence-packs/" + encodeURIComponent(packId),
+        { timeout: 60000 }).then(unwrap);
+    },
+
+    getHumanReview: function (taskId, versionId, evaluationId) {
+      return U.getJSON("/api/human-reviews/" + encodeURIComponent(taskId) + "/" +
+        encodeURIComponent(versionId) + "/" + encodeURIComponent(evaluationId),
+        { timeout: 60000 }).then(unwrap);
+    },
+
     /* Existing canonical Gate C endpoint is not part of story tasks; exposed for
        audit panels that already hold a real content_version_id + evaluation_id. */
     approveExisting: function (payload) {
@@ -99,6 +166,12 @@
       });
     },
   };
+
+  function unwrap(res) {
+    if (!res.ok) return { ok: false, error: U.parseError(res) };
+    const data = res.data && res.data.data !== undefined ? res.data.data : res.data;
+    return { ok: true, data: data, raw: res.data };
+  }
 
   global.WB.storyApi = StoryApi;
 })(window);

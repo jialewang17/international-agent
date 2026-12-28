@@ -126,6 +126,11 @@ class EvaluationResultStore:
             for evaluation_id in evaluation_ids:
                 self._results.pop(evaluation_id, None)
 
+    def all(self) -> list[EvaluationResult]:
+        """Return defensive snapshots of all committed evaluations (read-only)."""
+        with self._lock:
+            return [item.model_copy(deep=True) for item in self._results.values()]
+
     def __len__(self) -> int:
         with self._lock:
             return len(self._results)

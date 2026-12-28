@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" href="data:," />
   <title>ChinaStory Agent · 六阶段工作台</title>
-  <link rel="stylesheet" href="/static/css/workbench.css?v=20261104" />
+  <link rel="stylesheet" href="/static/css/workbench.css?v=s15d1" />
 </head>
 <body data-mode="live">
   <a class="skip-link" href="#wbMain">跳到主工作区</a>
@@ -338,9 +338,9 @@
           <button type="button" class="wb-link-btn" id="btnShowBlockReason">查看阻断原因</button>
         </div>
 
-        <div class="wb-banner is-offline" id="createNotConnected">
-          <strong>NOT_CONNECTED · 正式 Generation Skill 尚未接入</strong>
-          <p>LIVE 模式下生成按钮不可用，页面不会调用生成接口，也不会写入 ContentVersion；LIVE 下不会用独立草稿或演示数据替代。DEMO 模式仅展示标注为示例的交互内容。历史验收中的 Create 200 仅表示成功进入 CREATE 阶段，不代表已生成正式内容。</p>
+        <div class="wb-banner is-offline" id="createNotConnected" hidden>
+          <strong>正式生成能力说明</strong>
+          <p>LIVE 模式通过 trigger-only 接口调用后端正式 Create，绝不用独立草稿或演示数据替代；DEMO 模式仅展示标注为示例的交互内容。Part 2 仍为 NOT_CONNECTED，Gate C 保持阻断。</p>
         </div>
 
         <div class="wb-create-layout">
@@ -350,11 +350,18 @@
               <span class="wb-version" id="contentVersionBadge" hidden>v1</span>
             </div>
             <div class="wb-genbar">
-              <button type="button" class="wb-primary" id="btnGenerate">生成内容</button>
+              <button type="button" class="wb-primary" id="btnGenerate">生成正式内容</button>
               <span class="wb-gen-status" id="genStatus">尚未生成</span>
             </div>
-            <p class="wb-help" id="genAdapterNote">Generation Adapter：LIVE 未接通时返回 NOT_CONNECTED，不伪造内容。</p>
-            <textarea class="wb-editor" id="contentEditor" rows="14" placeholder="生成结果将出现在这里，可直接编辑。"></textarea>
+            <div class="wb-inline-actions" id="liveRoleSwitch" hidden>
+              <span class="wb-muted">版本切换：</span>
+              <button type="button" class="wb-seg-btn is-active" id="btnRoleTarget">英语目标稿</button>
+              <button type="button" class="wb-seg-btn" id="btnRoleMaster">中文母稿</button>
+            </div>
+            <p class="wb-help" id="genAdapterNote">Generation Adapter：LIVE 调用 trigger-only 正式 Create；DEMO 使用本地演示器。</p>
+            <p class="wb-warn-text" id="genError" hidden></p>
+            <div class="wb-version-meta" id="liveVersionInfo" hidden></div>
+            <textarea class="wb-editor" id="contentEditor" rows="14" placeholder="生成结果将出现在这里。"></textarea>
             <div class="wb-editor-foot">
               <span class="wb-muted" id="editorMeta">未保存</span>
               <div class="wb-inline-actions">
@@ -405,37 +412,48 @@
           </div>
 
           <div class="wb-card">
-            <h2 class="wb-card-title">事实核查</h2>
+            <h2 class="wb-card-title">事实核查与 Fact Lock</h2>
             <ul class="wb-audit-status" id="factStatus"><li class="wb-muted">无核查数据。</li></ul>
-            <p class="wb-help">Claim 提取 ≠ 事实正确；有证据链接 ≠ 证据支持。</p>
+            <div id="part1Detail" class="wb-prose"></div>
+            <div id="factLockBox" class="wb-prose" hidden></div>
+            <div id="evidenceLinks" class="wb-prose"></div>
+            <p class="wb-help">Claim 提取 ≠ 事实正确；有证据链接 ≠ 证据支持。Part 2：<span id="part2Status">NOT_CONNECTED</span>。</p>
           </div>
         </div>
 
         <div class="wb-card">
           <div class="wb-card-head">
-            <h2 class="wb-card-title">内容评价</h2>
+            <h2 class="wb-card-title">内容评价（Rubric v2.1 六维）</h2>
             <div class="wb-inline-actions">
               <span class="wb-version" id="evalSource">Evaluation Skill</span>
               <button type="button" class="wb-secondary" id="btnRunEval">运行评价</button>
             </div>
           </div>
           <div class="wb-banner is-warn" id="evalNotConnected" hidden>
-            <strong>Evaluation Skill 待接入</strong>
-            <p>真实评价 Skill 尚未接线，这里不生成任何真实评分。DEMO 模式展示的是标注为「示例评价」的交互示意。</p>
+            <strong>尚无真实评价</strong>
+            <p>未评价或被 Part 1 阻断的内容不生成任何分数。DEMO 模式展示的是标注为「示例评价」的交互示意。</p>
           </div>
+          <p class="wb-warn-text" id="evalError" hidden></p>
           <div class="wb-eval-grid" id="evalGrid"></div>
           <div class="wb-issues" id="evalIssues"></div>
+          <div id="evalSuggestions" class="wb-prose"></div>
         </div>
 
         <div class="wb-card">
-          <h2 class="wb-card-title">修改与版本</h2>
-          <label class="wb-field"><span>修改说明</span>
-            <textarea class="wb-textarea" id="reviseInstruction" rows="2" placeholder="例如：把第二段的技术细节换成人物细节。"></textarea></label>
+          <h2 class="wb-card-title">正式自主修订与版本</h2>
+          <div class="wb-inline-actions">
+            <button type="button" class="wb-primary" id="btnRunRevision">执行自主优化与复评</button>
+            <span class="wb-gen-status" id="revisionStatus">尚未执行</span>
+          </div>
+          <div id="revisionResults" class="wb-prose"></div>
+          <div id="versionHistory" class="wb-prose"></div>
+          <label class="wb-field"><span>自由文本修改说明（仅 DEMO）</span>
+            <textarea class="wb-textarea" id="reviseInstruction" rows="2" placeholder="DEMO 模式可输入修改说明；LIVE 自主优化由后端评价建议驱动，不接受自由文本。"></textarea></label>
           <div class="wb-actions-row">
-            <button type="button" class="wb-secondary" id="btnRevise">应用修改并生成新版本</button>
+            <button type="button" class="wb-secondary" id="btnRevise">应用修改并生成新版本（DEMO）</button>
             <button type="button" class="wb-primary" id="btnGoApprove">前往最终审核</button>
           </div>
-          <p class="wb-help" id="revisionHint">新版本不会继承旧版本已通过的核查状态。</p>
+          <p class="wb-help" id="revisionHint">LIVE 自主修订由后端 S1-5B 正式契约执行；新版本不会继承旧版本已通过的核查状态。当前内存 Store 仅在本服务会话内有效，不跨重启持久化。</p>
         </div>
       </section>
 
@@ -456,8 +474,8 @@
             <h2 class="wb-card-title">审核信息</h2>
             <dl class="wb-dl" id="approveSummary"></dl>
             <div class="wb-banner is-warn" id="approveLiveGap" hidden>
-              <strong>Gate C 需要真实绑定</strong>
-              <p>真实批准要求 persisted 人工 ACCEPT 与 (task, content_version, evaluation) 绑定；当前任务没有满足条件的内容版本，因此批准不可用。</p>
+              <strong>Gate C 需要可信身份与真实绑定</strong>
+              <p>真实批准要求可信人工审核身份、服务端持久化 ACCEPT 与 (task, content_version, evaluation) 精确绑定；本轮未接入身份验证，因此保持 fail-closed 阻断，不得由前端伪造 ACCEPT。</p>
             </div>
             <div class="wb-actions-row">
               <button type="button" class="wb-primary" id="btnApprove" disabled>批准</button>
@@ -527,11 +545,11 @@
     </div>
   </div>
 
-  <script src="/static/js/workbench/utils.js?v=20261104b"></script>
-  <script src="/static/js/workbench/story-api.js?v=s14c2v2"></script>
-  <script src="/static/js/workbench/demo-adapter.js?v=s14c2v2"></script>
-  <script src="/static/js/workbench/generation-adapter.js?v=20261104"></script>
-  <script src="/static/js/workbench/evaluation-adapter.js?v=20261104"></script>
-  <script src="/static/js/workbench/workbench.js?v=s14c2v2"></script>
+  <script src="/static/js/workbench/utils.js?v=s15d1"></script>
+  <script src="/static/js/workbench/story-api.js?v=s15d1"></script>
+  <script src="/static/js/workbench/demo-adapter.js?v=s15d1"></script>
+  <script src="/static/js/workbench/generation-adapter.js?v=s15d1"></script>
+  <script src="/static/js/workbench/evaluation-adapter.js?v=s15d1"></script>
+  <script src="/static/js/workbench/workbench.js?v=s15d1"></script>
 </body>
 </html>

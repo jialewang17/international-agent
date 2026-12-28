@@ -72,12 +72,12 @@ def test_workbench_states_capability_vocabulary():
         assert label in html
     assert "阶段与门禁状态以服务器返回为准" in html
 
-    # Create carries an explicit not-connected notice; it must not promise
-    # that a draft or demo data will stand in for the missing skill.
+    # S1-5D: LIVE Create is wired to the trigger-only formal endpoint; the
+    # banner now states the capability boundary without claiming unwired.
     assert 'id="createNotConnected"' in html
-    assert "正式 Generation Skill 尚未接入" in html
-    assert "不会用独立草稿或演示数据替代" in html
-    assert "不代表已生成正式内容" in html
+    assert "正式生成能力说明" in html
+    assert "绝不用独立草稿或演示数据替代" in html
+    assert "Part 2 仍为 NOT_CONNECTED" in html
 
 
 def test_workbench_maps_backend_errors_without_inventing_state():
