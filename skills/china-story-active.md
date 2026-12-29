@@ -20,7 +20,6 @@
 | 特稿/非虚构/longform… | feature | `.../genres/feature.md` |
 | 深度报道/解释性报道/调查报道… | indepth | `.../genres/indepth.md` |
 | 短视频脚本/口播/分镜… | script | `.../genres/script.md` |
-| 误解澄清/辟谣/FAQ… | faq | `.../genres/faq.md` |
 | 未写 | post | 同上 |
 
 总表：`genres/README.md`。也可指定 `format=social_post` / `in_depth_report` 等 zip ID。

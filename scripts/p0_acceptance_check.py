@@ -62,7 +62,7 @@ STUB_OUTPUT = {
         "evidence_notes": ["Evidence#1 -> ICH listing"],
     },
 }
-for _g in ("feature", "indepth", "script", "faq"):
+for _g in ("feature", "indepth", "script"):
     STUB_OUTPUT[_g] = {
         "genre": _g,
         "title": f"[stub] {_g} title",

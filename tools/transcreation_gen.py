@@ -34,7 +34,6 @@ OUTPUT_KEY_BY_GENRE = {
     "feature": "body",
     "indepth": "body",
     "script": "body",
-    "faq": "body",
 }
 CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 LATIN_RE = re.compile(r"[A-Za-z]")

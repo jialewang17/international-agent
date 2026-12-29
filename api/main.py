@@ -43,13 +43,16 @@ from api.gate_contract import APPROVAL_GATE, EVIDENCE_GATE, GATE_SCHEMA_VERSION,
 from api.schemas import (  # noqa: E402
     ApprovalRequest,
     EvidenceRequest,
+    KgPreviewRequest,
     PolishRequest,
     PostGenerateRequest,
     ReplyGenerateRequest,
+    SupplementRequest,
     TopicsRequest,
     GateDecision,
     EvidencePack,
 )
+from api.story_session import GroundDigest, story_session_store  # noqa: E402
 from api.gate_c import verify_gate_c  # noqa: E402
 from api.human_review import HumanReviewStore  # noqa: E402
 from api.evidence_store import EvidencePackStore, EvidenceStoreError  # noqa: E402
@@ -85,7 +88,6 @@ from api.versioning import ContentVersionStore, VersioningError  # noqa: E402
 from api.workflow import workflow_state_machine, WorkflowError  # noqa: E402
 from api.story_router import router as story_router  # noqa: E402
 import api.story_router as story_router_module  # noqa: E402, F401  (P0-1 store binding)
-from api.story_session import story_session_store  # noqa: E402
 from api.http_errors import (  # noqa: E402
     dependency_unavailable,
     fail_internal,
@@ -195,7 +197,6 @@ META = {
         {"id": "feature", "label": "新闻特稿"},
         {"id": "indepth", "label": "深度报道"},
         {"id": "script", "label": "短视频脚本"},
-        {"id": "faq", "label": "误解澄清"},
     ],
     "version": "0.7.0-v6.1-six-genre",
     "skills_note": "china-story-generation(v6.1 六体裁) + china-story-evaluation(v6.1) + intl-comm + evidence-user-materials",
@@ -1411,6 +1412,139 @@ class CoverageInspectRequest(BaseModel):
     content_version_id: str
     task_id: str = ""
     expected_content_sha256: str = ""
+
+
+@app.get("/api/kg/status")
+def kg_status_endpoint(probe: bool = False):
+    """Neo4j 图谱连接状态（无副作用；probe=True 时做真实连接验证）。"""
+    from api.neo4j_client import kg_status as _kg_status
+
+    return _kg_status(probe=probe)
+
+
+@app.post("/api/kg/preview")
+def kg_preview(body: KgPreviewRequest):
+    """只读预览图谱检索结果（不进入任何 Store，不产生 EvidencePack）。"""
+    from api.kg_suzhou_reader import (
+        KgReaderError,
+        is_suzhou_topic,
+        retrieve_graph_records,
+    )
+    from api.neo4j_client import Neo4jConfigError, Neo4jConnectionError
+
+    topic = (body.topic or "").strip()
+    if not topic:
+        raise HTTPException(status_code=400, detail="topic 不能为空")
+    if not is_suzhou_topic(topic):
+        return {
+            "ok": False,
+            "topic": topic,
+            "reason": "当前图谱仅覆盖苏绣主题（苏绣/苏州刺绣/suzhou embroidery）。",
+        }
+    try:
+        from api.neo4j_client import get_driver, is_configured
+
+        if not is_configured():
+            return {
+                "ok": False,
+                "topic": topic,
+                "reason": "Neo4j 未配置：请在 .env 配置 NEO4J_URI / NEO4J_PASSWORD。",
+            }
+        records = retrieve_graph_records(get_driver(), topic=topic)
+    except (Neo4jConfigError, Neo4jConnectionError) as exc:
+        return {"ok": False, "topic": topic, "reason": str(exc)}
+    except KgReaderError as exc:
+        return {"ok": False, "topic": topic, "reason": f"图谱数据校验失败（fail-closed）：{exc}"}
+    except Exception as exc:  # noqa: BLE001
+        log_exception(logger, "POST /api/kg/preview", exc)
+        return {"ok": False, "topic": topic, "reason": f"图谱检索异常：{exc.__class__.__name__}"}
+    return {
+        "ok": True,
+        "topic": topic,
+        "count": len(records),
+        "records": [
+            {
+                "claim_id": r["claim_id"],
+                "statement": r["statement"],
+                "excerpt": r["excerpt"],
+                "source_url": r["source_url"],
+                "source_title": r["source_title"],
+                "hop_count": r["hop_count"],
+            }
+            for r in records
+        ],
+    }
+
+
+@app.post("/api/workflow/{task_id}/supplement")
+def supplement_task_evidence(task_id: str, body: SupplementRequest):
+    """S1-5C 主动补证：检索新材料，构建子证据包（保留父包，fail-closed）。"""
+    from api.supplement_service import run_supplement
+
+    question = (body.question or "").strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="question 不能为空（主题 + 具体问题）")
+    try:
+        session = story_session_store.get(task_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="task 不存在")
+    if session.ground is None or not (session.ground.evidence_pack_id or "").strip():
+        raise HTTPException(
+            status_code=409,
+            detail="该任务还没有证据包：请先完成 Ground，再进行补证检索。",
+        )
+    try:
+        base_pack = evidence_pack_store.get(session.ground.evidence_pack_id)
+    except EvidenceStoreError:
+        raise HTTPException(status_code=404, detail="基础证据包不存在")
+
+    outcome = run_supplement(base_pack, question)
+    payload = {
+        "ok": outcome.ok,
+        "task_id": task_id,
+        "base_pack_id": outcome.base_pack_id,
+        "added_count": outcome.added_count,
+        "duplicates_skipped": outcome.duplicates_skipped,
+        "local_row_count": outcome.local_row_count,
+        "kg_row_count": outcome.kg_row_count,
+        "note": outcome.note,
+        "reason": outcome.reason,
+        "applied": False,
+    }
+    if not outcome.ok or outcome.child_pack is None:
+        return payload
+
+    try:
+        evidence_pack_store.put(outcome.child_pack)
+    except EvidenceStoreError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"子证据包写入失败（fail-closed，父包未受影响）：{exc}",
+        )
+    payload["child_pack_id"] = outcome.child_pack.evidence_pack_id
+    payload["child_item_count"] = outcome.child_item_count
+    payload["new_evidence_ids"] = outcome.new_evidence_ids
+
+    state = workflow_state_machine.get(task_id)
+    if body.apply and state.stage == "PLAN" and not session.joint_confirmed:
+        # 仅在「已挂 Ground、尚未确认方案」阶段允许把 Ground 绑定升级为子包；
+        # 确认后的换包按规范必须显式返回 Ground/Plan，绝不静默替换。
+        digest = GroundDigest(
+            evidence_pack_id=outcome.child_pack.evidence_pack_id,
+            source_ids=[s.source_id for s in outcome.child_pack.sources],
+            evidence_ids=[i.evidence_id for i in outcome.child_pack.items],
+            retrieval_note=outcome.note,
+            sources=list(outcome.child_pack.sources),
+        )
+        session.ground = digest
+        payload["applied"] = True
+        payload["apply_note"] = "已把任务当前证据包升级为子证据包（方案确认前）。"
+    elif body.apply:
+        payload["apply_note"] = (
+            "任务已进入确认/生成阶段：子证据包已入 Store 但未自动换绑；"
+            "按规范需显式返回 Ground/Plan 才能使用新包。"
+        )
+    return payload
 
 
 @app.post("/api/coverage/inspect")

@@ -1,36 +1,39 @@
-# Model config — 老师 Token Plan（OpenAI 兼容网关）
-# Base: https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
-# 文本可选: qwen3.8-max / qwen3.7-max / qwen3.7-plus / qwen3.6-flash
-# 日常演示: plus；省额度/ABSA: flash；冲质量: max
+# Model config — MiniMax（老师提供，OpenAI 兼容网关），全 profile 统一
+# MiniMax Base: https://api.minimax.cn/v1
+# 可选模型: MiniMax-M4 / MiniMax-M3.1-Flash / MiniMax-M3 / MiniMax-M2.7 / DeepSeek-Flash
+# MiniMax-M3.1-Flash 为推理模型（先输出 reasoning_content 再出正文），max_tokens 需留足
+# 历史：旧 Token Plan 千问 Key 已失效（InvalidApiKey，2026-12-29 实测确认）；
+#       如千问 Key 恢复，改回 provider=qwen + api_key_env=QWEN_APIKEY 即可。
+# 备选：智谱 glm-5.2（ZHIPU_APIKEY）可用，此前 S1-5D LIVE 验证通过。
 
 main:
-  provider: qwen
-  model: qwen3.7-plus
-  api_key_env: QWEN_APIKEY
+  provider: openai
+  model: MiniMax-M3.1-Flash
+  api_key_env: MINIMAX_APIKEY
   kwargs:
     temperature: 0.4
-    base_url: https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
+    base_url: https://api.minimax.cn/v1
 
 text_generation:
   provider: openai
-  model: glm-5.2
-  api_key_env: ZHIPU_APIKEY
+  model: MiniMax-M3.1-Flash
+  api_key_env: MINIMAX_APIKEY
   kwargs:
     temperature: 0.3
-    base_url: https://open.bigmodel.cn/api/paas/v4
+    base_url: https://api.minimax.cn/v1
 
 element_extraction:
-  provider: qwen
-  model: qwen3.6-flash
-  api_key_env: QWEN_APIKEY
+  provider: openai
+  model: MiniMax-M3.1-Flash
+  api_key_env: MINIMAX_APIKEY
   kwargs:
     temperature: 0.1
-    base_url: https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
+    base_url: https://api.minimax.cn/v1
 
 code_generation:
-  provider: qwen
-  model: qwen3.6-flash
-  api_key_env: QWEN_APIKEY
+  provider: openai
+  model: MiniMax-M3.1-Flash
+  api_key_env: MINIMAX_APIKEY
   kwargs:
     temperature: 0.2
-    base_url: https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
+    base_url: https://api.minimax.cn/v1

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 
-ALLOWED_GENRES = frozenset({"post", "news", "feature", "indepth", "script", "faq"})
+ALLOWED_GENRES = frozenset({"post", "news", "feature", "indepth", "script"})
 ROOT = Path(__file__).resolve().parents[1]
 
 class SkillLoadError(RuntimeError):

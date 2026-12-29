@@ -266,7 +266,7 @@ def test_user_materials_keep_source_type_distinction():
 
 def test_six_genres_still_recognized():
     from api.story_session import GENRES
-    assert GENRES == frozenset({"post", "news", "feature", "indepth", "script", "faq"})
+    assert GENRES == frozenset({"post", "news", "feature", "indepth", "script"})
     service = StorySessionStore(evidence_pack_store=EvidencePackStore())
     pack = build_evidence_pack([{
         "category": "工艺", "statement": "苏绣为中国四大名绣之一",
@@ -274,7 +274,7 @@ def test_six_genres_still_recognized():
         "source_type": "本地库",
     }])
     service.evidence_pack_store.put(pack)
-    for genre in ("indepth", "faq"):
+    for genre in ("indepth",):
         t = service.start(SUZHOU).task.task_id
         service.attach_ground(t, GroundDigest(
             evidence_pack_id=pack.evidence_pack_id,

@@ -23,8 +23,6 @@ FORMAT_ALIASES = {
     "deep_dive_report": "in_depth_report",
     "script": "short_video",
     "short_video": "short_video",
-    "faq": "faq_mythbust",
-    "faq_mythbust": "faq_mythbust",
     "visual_story": "visual_story",
     "press_kit": "press_kit",
 }

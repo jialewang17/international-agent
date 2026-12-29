@@ -33,7 +33,7 @@ from api.versioning import ContentVersionStore
 from test_content_master_generation import FakeMasterModel, _payload, _ready
 from test_transcreation_generation import _target_payload
 
-GENRES = ("post", "news", "feature", "indepth", "script", "faq")
+GENRES = ("post", "news", "feature", "indepth", "script")
 
 
 # --------------------------------------------------------------------------- #

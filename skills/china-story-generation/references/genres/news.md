@@ -9,7 +9,7 @@
 ## 1. 确定新闻用途与来源身份 [N01]
 
 - **适用**：`genre=news`，`format=news_article|newsletter_brief|press_kit`，包括素材支持的短消息、通讯和机构新闻通稿。
-- **不适用**：`post/feature/indepth/script/faq`；不能将新闻稿自动包装成独立新闻机构的现场报道。
+- **不适用**：`post/feature/indepth/script`；不能将新闻稿自动包装成独立新闻机构的现场报道。
 - 读取 `TaskContext`、`ContentPlan`、`EvidencePack` 与发稿方身份；首先识别**报道性质**：
 
 | `editorial_mode`（内部判断，非新增必填 JSON 字段） | 如何写 | 不得声称 |

@@ -24,6 +24,13 @@ from dataclasses import dataclass, field
 from typing import List, Optional
 
 from api.evidence_adapter import EvidenceAdapterError, build_evidence_pack
+from api.kg_suzhou_reader import (
+    KgReaderError,
+    enrich_pack_with_graph,
+    graph_records_to_rows,
+    is_suzhou_topic,
+    retrieve_graph_records,
+)
 from api.schemas import EvidencePack
 from api.story_session import GroundDigest
 from tools.kb_local import guess_categories, retrieve_statements
@@ -47,6 +54,8 @@ class GroundOutcome:
     categories: List[str] = field(default_factory=list)
     user_row_count: int = 0
     local_row_count: int = 0
+    kg_row_count: int = 0
+    kg_note: str = ""
 
     @property
     def succeeded(self) -> bool:
@@ -117,9 +126,32 @@ def run_ground(
     else:
         gaps.append("本地知识库未命中与主题相关的类目")
 
+    # --- Stage 2b: Neo4j 苏绣图谱检索（KG-1B；只读，缺配置/失败时降级不阻断） ---
+    kg_records: List[dict] = []
+    kg_rows: List[dict] = []
+    kg_note = ""
+    if is_suzhou_topic(topic):
+        from api.neo4j_client import Neo4jConfigError, Neo4jConnectionError, is_configured
+
+        if not is_configured():
+            kg_note = "Neo4j 图谱未配置（缺 NEO4J_*），本轮仅使用本地检索。"
+        else:
+            try:
+                from api.neo4j_client import get_driver
+
+                kg_records = retrieve_graph_records(get_driver(), topic=topic)
+                kg_rows = graph_records_to_rows(kg_records)
+                kg_note = f"Neo4j 苏绣图谱命中 {len(kg_rows)} 条 Claim 证据链。"
+            except (Neo4jConfigError, Neo4jConnectionError, KgReaderError) as exc:
+                logger.warning("kg retrieval failed (topic=%r): %s", topic, exc)
+                kg_note = f"Neo4j 图谱检索未参与本轮（{exc.__class__.__name__}），不伪造图谱证据。"
+            except Exception:  # noqa: BLE001
+                logger.exception("kg retrieval unexpected failure (topic=%r)", topic)
+                kg_note = "Neo4j 图谱检索异常，本轮不参与。"
+
     # --- Stage 3: merge (order preserved, source_type preserved) ---
     try:
-        merged = merge_evidence(user_rows, local_rows, prefer_user_first=True)
+        merged = merge_evidence(user_rows, local_rows + kg_rows, prefer_user_first=True)
     except Exception:  # noqa: BLE001
         logger.exception("merge_evidence failed (topic=%r)", topic)
         errors.append("证据合并异常")
@@ -145,10 +177,25 @@ def run_ground(
             categories=categories,
             user_row_count=len(user_rows),
             local_row_count=len(local_rows),
+            kg_row_count=len(kg_rows),
+            kg_note=kg_note,
         )
 
+    # --- Stage 4b: 图谱出处补全（真实 EvidenceSpan + Source.title；失败降级） ---
+    if kg_records:
+        try:
+            pack = enrich_pack_with_graph(pack, kg_records)
+        except KgReaderError as exc:
+            logger.warning("kg pack enrichment failed (topic=%r): %s", topic, exc)
+            kg_note += " 图谱出处补全失败，保留 canonical pack 原样。"
+
+    kg_part = (
+        f"图谱 {len(kg_rows)} 条"
+        if kg_rows
+        else (f"（{kg_note}）" if kg_note else "")
+    )
     note = (
-        f"本地检索 {len(local_rows)} 条、用户材料 {len(user_rows)} 条，"
+        f"本地检索 {len(local_rows)} 条、用户材料 {len(user_rows)} 条、{kg_part}"
         f"合并去重后 {len(pack.items)} 条证据 / {len(pack.sources)} 个来源；"
         "证据尚未经过任何事实核查（evidence_status=NOT_EVALUATED）。"
     )
@@ -168,4 +215,6 @@ def run_ground(
         categories=categories,
         user_row_count=len(user_rows),
         local_row_count=len(local_rows),
+        kg_row_count=len(kg_rows),
+        kg_note=kg_note,
     )

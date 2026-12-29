@@ -355,7 +355,6 @@ GENRE_DISPLAY_FIELDS = {
     "feature": ("title_or_hook", "hashtags"),
     "indepth": ("title_or_hook", "hashtags"),
     "script": ("title_or_hook", "hashtags"),
-    "faq": ("title_or_hook", "hashtags"),
 }
 
 

@@ -1,0 +1,234 @@
+/* 小助手 — 浮动机器人助手（两页共用）
+   设计原则：只在角落一处用力；界面口吻；尊重 reduced-motion。 */
+
+.cs-assistant-root {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 900;
+  font-family: inherit;
+}
+
+/* 入口按钮：机器人头像 */
+.cs-assistant-fab {
+  width: 56px;
+  height: 56px;
+  border: none;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 6px 14px rgba(15, 46, 51, 0.22));
+  transition: transform 0.18s ease;
+}
+.cs-assistant-fab:hover { transform: translateY(-2px); }
+.cs-assistant-fab:focus-visible {
+  outline: 2px solid var(--wb-accent, #0e7c86);
+  outline-offset: 3px;
+  border-radius: 50%;
+}
+.cs-assistant-fab svg { width: 56px; height: 56px; }
+
+/* 面板 */
+.cs-assistant-panel {
+  position: fixed;
+  right: 20px;
+  bottom: 88px;
+  width: min(380px, calc(100vw - 32px));
+  max-height: min(560px, calc(100vh - 120px));
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border: 1px solid #dfe7e6;
+  border-radius: 16px;
+  box-shadow: 0 18px 44px rgba(15, 46, 51, 0.18);
+  overflow: hidden;
+}
+.cs-assistant-panel[hidden] { display: none; }
+
+.cs-assistant-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  background: linear-gradient(180deg, #0e2f33, #123c41);
+  color: #eef7f6;
+}
+.cs-assistant-head svg { width: 30px; height: 30px; flex: none; }
+.cs-assistant-title { font-size: 14px; font-weight: 600; letter-spacing: 0.02em; }
+.cs-assistant-sub { font-size: 11px; opacity: 0.75; }
+.cs-assistant-close {
+  margin-left: auto;
+  border: none;
+  background: rgba(255, 255, 255, 0.12);
+  color: #eef7f6;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+}
+.cs-assistant-close:hover { background: rgba(255, 255, 255, 0.24); }
+
+/* 页签 */
+.cs-assistant-tabs {
+  display: flex;
+  border-bottom: 1px solid #e3ebea;
+  background: #f4f8f7;
+}
+.cs-assistant-tab {
+  flex: 1;
+  border: none;
+  background: transparent;
+  padding: 9px 4px;
+  font-size: 13px;
+  color: #45605e;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+.cs-assistant-tab[aria-selected="true"] {
+  color: #0e2f33;
+  font-weight: 600;
+  border-bottom-color: #0e7c86;
+  background: #ffffff;
+}
+
+.cs-assistant-body {
+  padding: 14px;
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #22383b;
+}
+.cs-assistant-body section[hidden] { display: none; }
+
+/* 帮助页 */
+.cs-help-stage { margin: 0 0 12px; padding: 0; list-style: none; }
+.cs-help-stage li {
+  display: flex;
+  gap: 8px;
+  padding: 4px 0;
+  color: #33504f;
+}
+.cs-help-stage .idx {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #e3f1f0;
+  color: #0e7c86;
+  font-size: 11px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  margin-top: 3px;
+}
+.cs-help-facts {
+  background: #f2f8f7;
+  border-left: 3px solid #0e7c86;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 10px 0;
+  color: #275c58;
+  font-size: 12.5px;
+}
+.cs-kg-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: #3c5a58;
+}
+.cs-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #9db5b3;
+  flex: none;
+}
+.cs-dot.ok { background: #17a398; }
+.cs-dot.warn { background: #d9a441; }
+.cs-dot.off { background: #b0bec5; }
+
+/* 表单 */
+.cs-field { margin: 10px 0; }
+.cs-field label { display: block; font-size: 12.5px; color: #3c5a58; margin-bottom: 4px; }
+.cs-field textarea, .cs-field input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #ccdcd9;
+  border-radius: 9px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+  background: #fbfdfd;
+}
+.cs-field textarea:focus, .cs-field input:focus {
+  outline: 2px solid rgba(14, 124, 134, 0.35);
+  border-color: #0e7c86;
+}
+.cs-btn {
+  border: none;
+  border-radius: 9px;
+  background: #0e7c86;
+  color: #fff;
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.cs-btn:hover { background: #0b6a73; }
+.cs-btn:focus-visible { outline: 2px solid #0e2f33; outline-offset: 2px; }
+.cs-btn[disabled] { opacity: 0.55; cursor: wait; }
+.cs-btn-ghost {
+  background: transparent;
+  color: #0e7c86;
+  border: 1px solid #bcd8d6;
+}
+.cs-btn-ghost:hover { background: #eef6f5; }
+
+.cs-msg {
+  border-radius: 9px;
+  padding: 9px 11px;
+  margin: 10px 0;
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.cs-msg.err { background: #fdf0ef; color: #8c3a32; border: 1px solid #f0d2cf; }
+.cs-msg.info { background: #eef6f5; color: #21504d; border: 1px solid #d2e7e5; }
+
+.cs-reply-out {
+  background: #f7fbfa;
+  border: 1px dashed #bcd8d6;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 10px 0;
+  font-size: 13px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.cs-kg-item {
+  border: 1px solid #e3ebea;
+  border-radius: 10px;
+  padding: 9px 11px;
+  margin: 8px 0;
+  font-size: 12.5px;
+  background: #fbfdfd;
+}
+.cs-kg-item a { color: #0e7c86; word-break: break-all; }
+.cs-kg-meta { color: #6c8683; font-size: 11.5px; margin-top: 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cs-assistant-fab, .cs-assistant-fab:hover { transition: none; transform: none; }
+}
+
+@media (max-width: 560px) {
+  .cs-assistant-panel { right: 12px; bottom: 80px; }
+  .cs-assistant-root { right: 12px; bottom: 14px; }
+}

@@ -13,8 +13,7 @@
 | 特稿 非虚构 长篇特写专题稿 longform feature | feature | `.../genres/feature.md` | methods_in |
 | 深度报道 解释性报道 调查报道 专题报道 in_depth_report | indepth | `.../genres/indepth.md` | methods_in |
 | 短视频脚本 口播 分镜 short_video | script | `.../genres/script.md` | methods_in |
-| 误解澄清 辟谣 FAQ faq_mythbust | faq | `.../genres/faq.md` | methods_in |
 | 回复评论 reply | reply | intl-comm + intl_comm_reply | 已有 |
 | 未指定 | post | 同上 | 默认 |
 
-路由代码：`tools/genre_router.py`（顺序 indepth → feature → news → script → faq → post）
+路由代码：`tools/genre_router.py`（顺序 indepth → feature → news → script → post）

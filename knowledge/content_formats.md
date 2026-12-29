@@ -37,7 +37,6 @@
 | `newsletter_brief` | 简报 |
 | `youtube_script` | 中长视频脚本 |
 | `podcast_script` | 播客脚本 |
-| `faq_mythbust` | 误解澄清 FAQ |
 | `talking_points` | 发言 / 采访要点 |
 | `bilingual_pair` | 中英对照 |
 
@@ -187,7 +186,7 @@ partial_plan: 若可部分生成，说明将采用的临时结构（并标明非
 ### B5. press_kit 对外素材包
 **Tier-1**
 
-含：`news_blurb`（短消息）、`headline_pack`（标题组）、`key_facts`（要点）、可选 `quote_card`、`visual_captions`（图说）、`faq`（问答）、`social_post`×2。  
+含：`news_blurb`（短消息）、`headline_pack`（标题组）、`key_facts`（要点）、可选 `quote_card`、`visual_captions`（图说）、`social_post`×2。  
 缺料部件写 `omitted_reason`（省略原因）。
 
 ---
@@ -207,19 +206,6 @@ partial_plan: 若可部分生成，说明将采用的临时结构（并标明非
 ---
 
 ## C. 互动 / 口径向
-
-### C1. faq_mythbust 误解澄清 FAQ
-**Tier-2** · 体裁 skill：`skills/china-story-generation/references/genres/faq.md`
-
-5–8 组「误解→澄清」（材料不足宁少）；可选 `retrieve_evidence`。
-
-| 字段 | 说明 |
-|------|------|
-| `title` / `intro` / `audience` | 标题、短开篇、受众 |
-| `items[]` | 每条：`myth`+`fact`（或 `q`+`a`）；可选 `verdict` / `bridge` / `not_claiming` / `evidence_refs` |
-| `closing` | 收束到可分享中国故事点；禁止抬杠他国受众 |
-
-主动 FAQ / 辟谣清单用本 format（Myth→Fact）。
 
 ### C2. talking_points 发言 / 采访要点
 **Tier-2**
@@ -253,7 +239,6 @@ partial_plan: 若可部分生成，说明将采用的临时结构（并标明非
 | 简报/newsletter | newsletter_brief | 2 |
 | YouTube/中长视频 | youtube_script | 2 |
 | 播客/音频脚本 | podcast_script | 2 |
-| FAQ/辟谣/常见问题 | faq_mythbust | 2 |
 | 发言提纲/采访口径 | talking_points | 2 |
 | 中英对照/双语 | bilingual_pair | 2 |
 | 未指定 | **仅在 Tier-1 中**询问或猜测 | 1 |

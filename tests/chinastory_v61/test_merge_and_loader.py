@@ -50,8 +50,8 @@ class SkillLoaderTests(unittest.TestCase):
             self.assertIn('SKILL.md',loaded.text)
             self.assertGreater(len(loaded.text),12000)
             self.assertEqual(loaded.sha256,hashlib.sha256(loaded.text.encode()).hexdigest())
-    def test_all_six_genres_known(self):
-        for g in ('post','news','feature','indepth','script','faq'):
+    def test_all_five_genres_known(self):
+        for g in ('post','news','feature','indepth','script'):
             self.assertEqual(len(load_generation_skill(g,ROOT).files),5)
     def test_unknown_genre_rejected(self):
         with self.assertRaises(SkillLoadError):load_generation_skill('../../etc/passwd',ROOT)
@@ -72,16 +72,16 @@ class SkillLoaderTests(unittest.TestCase):
             p.parent.mkdir(parents=True,exist_ok=True);p.write_text('dummy rubric for loader path test only',encoding='utf-8')
             self.assertIn('dummy rubric',load_evaluation_skill(root).text)
 
-    def test_six_genre_documents_match_v51_hashes(self):
-        # post hash updated 2026-10-22 for the Post v3.2 review revision
-        # (per ChinaStory_Post_v6.2_专项审查报告, G1-G11); other five unchanged.
+    def test_genre_documents_match_pinned_hashes(self):
+        # 2026-12-29: 移除「误解澄清（faq）」体裁（产品决策：当前为五体裁），
+        # post/news/feature/script 卡片中所有指向 faq 的引用已同步删除，
+        # 对应哈希在此轮更新；indepth 未动，哈希不变。
         expected = {
-            "post": "d6341c8cbfc94129588234ed08ea77a79ad671c926195a14bb74ae663a5cc48f",
-            "news": "8733f7e83e8c23ddb18369af95182f23ba6ce04fcad4ea6107628a019af960f5",
-            "feature": "5b9a37b05f89778a6453ba81498db7a2782fe501407ccd113f8fe29dede5631a",
+            "post": "84247da3633514afcbca696a9d8e0f755416f79799e997e1a1e6baa0d5a12fa3",
+            "news": "e970c3d2b5bbb6702ddff15ed5b2f1733392afe6b529d861e4d2522dcfc560bf",
+            "feature": "d04530ef49f38ba89745fa527b1a3c96c74379229d14ef132036878197f509e6",
             "indepth": "695463358c7af212ab9a9e28e0a8883700f72403913f9a21ef14e54b8d72b264",
-            "script": "18bd568e246e04626db425cd76b6bc4158c24f9dd0a7db5a123b0d9041328a8c",
-            "faq": "7cba45c3d4304ddbb063a27b9919f2e95fc6bbb6a5f630409cff953a5ce09390",
+            "script": "129ce27e7c3acc9ccd8d5beac3557fc6f4a567f242dfdac468cd287a171cc699",
         }
         for genre, original_hash in expected.items():
             p=ROOT/'skills/china-story-generation/references/genres'/f'{genre}.md'

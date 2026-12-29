@@ -34,6 +34,7 @@ ROOT = Path(__file__).resolve().parents[1]
 _BLANK_ENV = (
     "ZHIPU_APIKEY",
     "QWEN_APIKEY",
+    "MINIMAX_APIKEY",
     "OPENAI_APIKEY",
     "DASHSCOPE_APIKEY",
     "DEEPSEEK_APIKEY",

@@ -81,7 +81,7 @@ def test_canonical_key_wins_when_both_are_valid_strings():
 
 
 def test_all_six_contracts_accept_their_canonical_body():
-    for genre in ("post", "news", "feature", "indepth", "script", "faq"):
+    for genre in ("post", "news", "feature", "indepth", "script"):
         contract = contract_for(genre)
         key = {"post": "post", "news": "article"}.get(genre, "body")
         parsed = {key: f"{genre} 正文", "headline": "标题"} if genre == "news" else {key: f"{genre} 正文"}

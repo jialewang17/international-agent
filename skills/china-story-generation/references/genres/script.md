@@ -6,7 +6,7 @@
 ## 适用 / 不适用
 
 **适用**：`short_video`、`reel_hook`、TikTok / YouTube 口播、可拍摄分镜。
-**不适用**：`post` / `news` / `feature` / `indepth` / `faq`。脚本必须有镜头，**段落散文不是分镜**。
+**不适用**：`post` / `news` / `feature` / `indepth`。脚本必须有镜头，**段落散文不是分镜**。
 
 ## 步骤
 

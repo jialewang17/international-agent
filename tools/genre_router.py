@@ -1,4 +1,4 @@
-"""体裁路由：按用户提示词关键词映射到 post/news/feature/indepth/script/faq 六体裁。
+"""体裁路由：按用户提示词关键词映射到 post/news/feature/indepth/script 五体裁。
 
 映射表（genre ↔ skill_id ↔ 方法卡路径 ↔ format）统一由 utils.genre_contracts 提供，
 本模块只负责"关键词识别"与"显式选择的优先级处理"，不再维护第二份映射。
@@ -24,7 +24,7 @@ from utils.genre_contracts import (
 )
 from utils.path import get_project_root
 
-# 匹配顺序：indepth → feature → news → script → faq → post（与 skills/README.md 一致）
+# 匹配顺序：indepth → feature → news → script → post（与 skills/README.md 一致）
 # indepth 必须排在 feature 之前，且 feature 不再包含「深度报道 / 专题稿 / 长篇深度 / in-depth」，
 # 否则深度报道会被 feature 抢走。依据：docs/chinastory_v6.1/history/handoff-to-backend/04-code-integration-patch.md §1.1
 _GENRE_PATTERNS: List[Tuple[str, List[str]]] = [
@@ -81,25 +81,6 @@ _GENRE_PATTERNS: List[Tuple[str, List[str]]] = [
             r"\bshort_video\b",
             r"\breel_hook\b",
             r"youtube\s*script",
-        ],
-    ),
-    (
-        "faq",
-        [
-            r"误解澄清",
-            r"澄清误解",
-            r"澄清[^。！？\n]{0,8}误解",
-            r"辟谣",
-            r"常见误解",
-            r"常见误区",
-            r"\bFAQ\b",
-            r"faq_mythbust",
-            r"myth\s*bust",
-            r"mythbust",
-            r"debunk(ing)?\s+(china\s+)?myths?",
-            r"myth\s+vs\s+fact",
-            r"misconceptions?",
-            r"\bmyths?\s+about\b",
         ],
     ),
     (
@@ -285,11 +266,11 @@ def load_genre_skill_text(genre: str, max_chars: int = 8000) -> str:
 
 @tool
 def detect_content_genre(user_prompt: str, format_hint: str = "") -> str:
-    """根据用户提示词识别讲好中国故事的体裁（post/news/feature/indepth/script/faq）。
+    """根据用户提示词识别讲好中国故事的体裁（post/news/feature/indepth/script）。
 
     Args:
         user_prompt: 用户原始需求文本。
-        format_hint: 可选，显式 format id（如 social_post、news_article、in_depth_report、faq_mythbust）。
+        format_hint: 可选，显式 format id（如 social_post、news_article、in_depth_report）。
 
     Returns:
         JSON：genre、status、skill_file、default_format、matched_by。

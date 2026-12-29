@@ -21,7 +21,7 @@
 
 ## 2. Tier-2 形态
 
-`explainer`、`quote_card`、`reel_hook`、`caption_only`、`longform`、`in_depth_report`、`headline_pack`、`newsletter_brief`、`youtube_script`、`podcast_script`、`faq_mythbust`、`talking_points`、`bilingual_pair`
+`explainer`、`quote_card`、`reel_hook`、`caption_only`、`longform`、`in_depth_report`、`headline_pack`、`newsletter_brief`、`youtube_script`、`podcast_script`、`talking_points`、`bilingual_pair`
 
 ## 3. format → genre 映射
 
@@ -32,7 +32,6 @@
 | `longform` | feature |
 | `in_depth_report` | indepth |
 | `short_video`、`reel_hook`、`youtube_script` | script |
-| `faq_mythbust` | faq |
 
 ## 4. `evidence_used[]`
 

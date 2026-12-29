@@ -123,7 +123,7 @@ def test_01_formal_create_saves_two_bound_versions_and_advances():
     assert "PASS" not in checks["every_fact_citable"]
 
 
-@pytest.mark.parametrize("genre", ["post", "news", "feature", "indepth", "script", "faq"])
+@pytest.mark.parametrize("genre", ["post", "news", "feature", "indepth", "script"])
 def test_02_six_genres_save_body_and_companion_fields(genre):
     store, _, tid = _ready(genre=genre)
     ctx = prepare_create_context(tid, session_store=store)

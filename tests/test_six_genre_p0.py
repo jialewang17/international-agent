@@ -126,14 +126,6 @@ PAYLOADS = {
         "missing_fields": [],
         "evidence_notes": ["Evidence#1 -> ICH listing"],
     },
-    "faq": {
-        "genre": "faq",
-        "title": "Is Suzhou embroidery only a museum craft?",
-        "body": "Myth: it survives only behind glass. Fact: workshops still train embroiderers.",
-        "ops_tips": [],
-        "missing_fields": [],
-        "evidence_notes": ["Evidence#1 -> ICH listing"],
-    },
 }
 
 
@@ -430,7 +422,7 @@ def test_news_prompt_has_no_post_caption_rules(stub_gates, monkeypatch):
     assert "engagement bait" not in spy.prompt
 
 
-@pytest.mark.parametrize("genre", ["feature", "indepth", "script", "faq"])
+@pytest.mark.parametrize("genre", ["feature", "indepth", "script"])
 def test_professional_genres_do_not_fall_back_to_post_template(genre, stub_gates, monkeypatch):
     spy = PromptSpy(PAYLOADS[genre])
     monkeypatch.setattr(story_post_gen, "_llm_text", spy)

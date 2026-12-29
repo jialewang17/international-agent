@@ -10,7 +10,7 @@
 ## 1. 触发条件与任务边界 [P01]
 
 - **适用**：`genre=post`，`format=social_post|thread|visual_story|caption_only`；文本、图文轮播及配文。
-- **不适用**：`news`、`feature`、`indepth`、`script`、`faq`。新闻报道不能因为发布到社交平台就直接改用 Post 的营销式语气。
+- **不适用**：`news`、`feature`、`indepth`、`script`。新闻报道不能因为发布到社交平台就直接改用 Post 的营销式语气。
 - **format 路由与运行契约〔G1〕**：调用方应显式传入 `format`；旧请求缺省按 `social_post` 处理以保证兼容。每种格式有**专属输出字段与专属验证**：`thread` 至少返回 `posts[]`（逐条验长）；`visual_story` 返回 `slides[]`；`caption_only` 返回 `caption`。**不得用单一 `post` 字段兜底冒充其他格式完成**。
   - 〔运行待接线〕当前后端 `run_story_post_generation()` 尚无 `format` 参数与格式专属验证器。在接线完成前，对 `thread` / `visual_story` / `caption_only` 的任何产出必须标注"方法已定义，运行暂不支持"，不得宣称四种格式全部可用；不拆分为四个顶层 Skill。
 - **输入只读**：读取已确认的 `task_context`、`content_plan`、`evidence_pack`；不自行发明目标国家、发声身份、受众偏好或发布账号权限。

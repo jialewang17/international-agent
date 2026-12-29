@@ -1,4 +1,4 @@
-"""六体裁契约：genre ↔ 兼容 skill_id ↔ 体裁方法卡路径 ↔ format 的单一事实源。
+"""五体裁契约：genre ↔ 兼容 skill_id ↔ 体裁方法卡路径 ↔ format 的单一事实源。
 
 P0 修复依据（六体裁 Skill 接入修复任务）：
 - §1 统一六体裁映射：此前同一份映射分散在三处（genre_router._GENRE_SKILL_REL、
@@ -104,23 +104,12 @@ GENRE_CONTRACTS: Dict[str, GenreContract] = {
         status="methods_in",
         output_contract=OUTPUT_BODY,
     ),
-    "faq": GenreContract(
-        genre="faq",
-        label="误解澄清",
-        skill_id="china_story_faq",
-        method_path=f"{METHOD_DIR}/faq.md",
-        default_format="faq_mythbust",
-        declared_formats=("faq_mythbust",),
-        supported_formats=("faq_mythbust",),
-        status="methods_in",
-        output_contract=OUTPUT_BODY,
-    ),
 }
 
 GENRES: Tuple[str, ...] = tuple(GENRE_CONTRACTS)
 
 # 输入 format 别名 → (规范 genre, 规范 format)。
-# 保留旧调用方使用的别名（youtube_script / deep_dive_report / faq 等），
+# 保留旧调用方使用的别名（youtube_script / deep_dive_report 等），
 # 但一律归一到该体裁已实现的 format，避免出现第二套 format 语义。
 FORMAT_ALIASES: Dict[str, Tuple[str, str]] = {
     "social_post": ("post", "social_post"),
@@ -137,8 +126,6 @@ FORMAT_ALIASES: Dict[str, Tuple[str, str]] = {
     "short_video": ("script", "short_video"),
     "reel_hook": ("script", "short_video"),
     "youtube_script": ("script", "short_video"),
-    "faq_mythbust": ("faq", "faq_mythbust"),
-    "faq": ("faq", "faq_mythbust"),
 }
 
 FORMAT_TO_GENRE: Dict[str, str] = {alias: g for alias, (g, _) in FORMAT_ALIASES.items()}
@@ -149,7 +136,7 @@ INVALID_FORMAT = "INVALID_FORMAT"
 GENRE_FORMAT_CONFLICT = "GENRE_FORMAT_CONFLICT"
 UNSUPPORTED_GENERATION = "UNSUPPORTED_GENERATION"
 
-_SUPPORTED_HINT = "可选体裁：post / news / feature / indepth / script / faq。"
+_SUPPORTED_HINT = "可选体裁：post / news / feature / indepth / script。"
 
 
 @dataclass(frozen=True)
@@ -215,7 +202,7 @@ def check_selection(
                 message=(
                     f"不支持的 format：{explicit_format}。"
                     "请使用 social_post / news_article / longform / in_depth_report / "
-                    "short_video / faq_mythbust 等已登记 format。"
+                    "short_video 等已登记 format。"
                 ),
                 detail={"requested_format": explicit_format},
             )

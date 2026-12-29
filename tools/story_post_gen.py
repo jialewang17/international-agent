@@ -471,7 +471,6 @@ _GENRE_LABELS: Dict[str, str] = {
     "feature": "news feature (新闻特稿)",
     "indepth": "in-depth / explanatory report (深度报道)",
     "script": "short-video script (短视频脚本)",
-    "faq": "myth-busting explainer (误解澄清)",
 }
 
 
@@ -489,7 +488,7 @@ def build_story_genre_prompt(
     skill_ids: Optional[List[str]] = None,
     skill_text: Optional[str] = None,
 ) -> str:
-    """feature / indepth / script / faq 通用 prompt：结构完全交给该体裁的 TeamSkill 卡。
+    """feature / indepth / script 通用 prompt：结构完全交给该体裁的 TeamSkill 卡。
 
     依据 v6.1《代码接线补丁》§4：通用内容生成器 + 专业体裁参考 + 独立输出 Schema，
     不再把六类体裁硬塞进 Post 模板。
@@ -1119,7 +1118,7 @@ def run_story_post_generation(
             skill_text=loaded_skills.text,
         )
     elif genre in _GENRE_LABELS:
-        # feature / indepth / script / faq：结构与字段交给该体裁的 TeamSkill 卡
+        # feature / indepth / script：结构与字段交给该体裁的 TeamSkill 卡
         prompt = build_story_genre_prompt(
             genre=genre,
             theme=brief_for_prompt,
@@ -1308,7 +1307,7 @@ def run_story_post_generation(
             **_pipeline_state(genre=genre, skill_ids=skill_ids, n_user=n_user, n_local=n_local, evidence_ok=True, aligned=True, has_draft=bool(body_out), audit=audit),
         }
 
-    # 通用体裁（feature/indepth/script/faq）输出 body；post 输出 post。
+    # 通用体裁（feature/indepth/script）输出 body；post 输出 post。
     selected_body, _ = _contract_body(contract.output_contract, parsed)
     body_text = selected_body or ""
     return {
@@ -1381,7 +1380,7 @@ def generate_china_story_post(
     - use_emoji：是否可用 emoji（通稿强制关闭）
     - desired_effect：期望传播效果（一句话）
     - user_materials：用户粘贴资料（可空行分段）；与本地库合并进 evidence_used
-    - genre：显式体裁 post/news/feature/indepth/script/faq；留空则自动识别
+    - genre：显式体裁 post/news/feature/indepth/script；留空则自动识别
     - format：体裁内格式，如 social_post / news_article；留空用该体裁默认格式
     输出：JSON；帖文含 five_w/post/hashtags；通稿含 wire_plan/headline/article（并镜像到 post 便于前端展示）；
          失败时含 error + generation_status（INVALID_GENRE / GENRE_FORMAT_CONFLICT /

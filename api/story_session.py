@@ -17,7 +17,7 @@ from api.evidence_store import EvidencePackStore, EvidenceStoreError
 from api.schemas import GateDecision, Source, EvidencePack
 from api.workflow import WorkflowError, WorkflowStateMachine, workflow_state_machine
 
-GENRES = frozenset({"post", "news", "feature", "indepth", "script", "faq"})
+GENRES = frozenset({"post", "news", "feature", "indepth", "script"})
 
 
 class PlanGuardError(WorkflowError):

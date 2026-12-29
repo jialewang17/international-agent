@@ -153,20 +153,6 @@ skills:
       - short_video
       - video script
 
-  china_story_faq:
-    file: skills/china-story-generation/references/genres/faq.md
-    title: 误解澄清体裁（v6.1）
-    enabled: true
-    priority: 92
-    keywords:
-      - 误解澄清
-      - 辟谣
-      - 常见误解
-      - faq
-      - mythbust
-      - misconception
-      - faq_mythbust
-
   china_story_active:
     file: skills/china-story-active.md
     title: 主动内容路由（按体裁分册）
