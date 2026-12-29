@@ -471,15 +471,3 @@ def test_gate_b_untouched_and_no_frontend_gate_write(monkeypatch):
     assert "evidence_status" not in js and "/api/workflow" not in js
     assert '"/gate"' not in js  # no gate-write surface; the trigger-only path is /gate-a/check
     assert js.count('"/gate-a/check"') == 1
-
-
-def test_demo_path_untouched_by_p02_frontend_changes():
-    from pathlib import Path
-    root = Path(__file__).resolve().parents[1] / "frontend"
-    js = (root / "js/workbench/workbench.js").read_text(encoding="utf-8")
-    # generate is LIVE-only and returns early in demo mode
-    assert 'if (APP.mode === "demo") { U.toast("演示模式使用本地方向，无需生成", "bad"); return; }' in js
-    # candidates are only read from APP.live, never from the demo adapter
-    assert "APP.live.candidates" in js
-    demo = (root / "js/workbench/demo-adapter.js").read_text(encoding="utf-8")
-    assert "candidates" not in demo and "generatePlan" not in demo

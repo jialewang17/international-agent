@@ -178,7 +178,6 @@
       ? "任务 · " + snap.task.topic + (snap.task.task_id ? "（" + String(snap.task.task_id).slice(0, 8) + "）" : "")
       : (APP.mode === "demo" ? "演示任务 · 苏绣" : "未开始任务");
     $("#stageChip").textContent = STAGE_LABEL[stage] || stage;
-    $("#demoBadge").hidden = APP.mode !== "demo";
     $("#ctxMode").textContent = APP.mode === "demo" ? "DEMO" : "LIVE";
     document.body.setAttribute("data-mode", APP.mode);
 
@@ -1869,39 +1868,7 @@
     });
   }
 
-  /* ---------------- mode switching ---------------- */
-  function syncModeButtons(mode) {
-    $$(".wb-mode-btn").forEach(function (b) {
-      const on = b.getAttribute("data-mode") === mode;
-      b.classList.toggle("is-active", on);
-      b.setAttribute("aria-pressed", on ? "true" : "false");
-    });
-  }
-
-  function setMode(mode) {
-    if (mode === APP.mode) return;
-    if (APP.live.reviewInFlight) {
-      U.toast("证据检查正在进行，请检查完成后再切换模式。", "bad");
-      return;
-    }
-    if (mode === "demo") {
-      const ok = window.confirm("切换到 DEMO 演示模式？\n\n演示数据与真实任务完全隔离：不会写入后端，也不会修改任何门禁状态。已进行的演示进度会保留。");
-      if (!ok) return;
-      APP.mode = "demo";
-      if (!global.WB.demo.state) global.WB.demo.restore();
-      const s = global.WB.demo.getState();
-      APP.ui.stage = s.stage || "DEFINE";
-    } else {
-      APP.mode = "live";
-      APP.ui.stage = APP.live.snapshot ? APP.live.snapshot.workflow.stage : "DEFINE";
-      if (!APP.live.snapshot && APP.live.taskId) restoreLive();
-    }
-    try { localStorage.setItem("wb.mode", mode); } catch (e) { /* ignore */ }
-    syncModeButtons(mode);
-    renderShell();
-    setView(APP.ui.stage);
-    U.toast(mode === "demo" ? "已切换到 DEMO：演示数据，不会写入后端" : "已切换到 LIVE：读取真实接口");
-  }
+  /* mode switching removed: LIVE is the only mode (2026-12-29 cleanup) */
 
   async function restoreLive() {
     const id = APP.live.taskId || localStorage.getItem("wb.live.taskId");
@@ -1940,26 +1907,9 @@
     $$(".wb-stage-item").forEach(function (b) {
       b.addEventListener("click", function () { setView(b.getAttribute("data-stage")); });
     });
-    $$(".wb-mode-btn").forEach(function (b) {
-      b.addEventListener("click", function () { setMode(b.getAttribute("data-mode")); });
-    });
-    $("#btnContextToggle").addEventListener("click", function () {
-      const shell = document.querySelector(".wb-shell");
-      const btn = this;
-      if (window.matchMedia("(max-width: 1280px)").matches) {
-        const open = !shell.classList.contains("is-ctx-open");
-        shell.classList.toggle("is-ctx-open", open);
-        $("#drawerScrim").hidden = !open;
-        btn.setAttribute("aria-expanded", open ? "true" : "false");
-      } else {
-        const collapsed = shell.classList.toggle("is-ctx-collapsed");
-        btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
-      }
-    });
     $("#drawerScrim").addEventListener("click", function () {
       document.querySelector(".wb-shell").classList.remove("is-ctx-open");
       this.hidden = true;
-      $("#btnContextToggle").setAttribute("aria-expanded", "false");
     });
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape") {
@@ -1987,41 +1937,7 @@
     bindAudit();
     bindApprove();
 
-    const params = new URLSearchParams(location.search);
-    const modeParam = params.get("mode");
-    const wantDemo = modeParam === "demo";
-    const wantLive = modeParam === "live";
-    const fresh = params.get("fresh") === "1";
-    let lastMode = "live";
-    try { lastMode = localStorage.getItem("wb.mode") || "live"; } catch (e) { /* ignore */ }
-
-    if (wantDemo) {
-      // Explicit demo link. ?fresh=1 restarts the walkthrough; otherwise a
-      // previous demo session is restored (mode is still clearly DEMO).
-      APP.mode = "demo";
-      if (fresh || !global.WB.demo.restore()) global.WB.demo.reset();
-      APP.ui.stage = global.WB.demo.getState().stage || "DEFINE";
-      syncModeButtons("demo");
-      if (fresh) {
-        // One-shot flag: drop it from the URL so a later reload resumes the
-        // walkthrough instead of silently wiping it.
-        try {
-          const clean = new URL(location.href);
-          clean.searchParams.delete("fresh");
-          history.replaceState(null, "", clean);
-        } catch (e) { /* ignore */ }
-      }
-    } else if (!wantLive && lastMode === "demo") {
-      // The user was in the demo when they reloaded: come back to the same
-      // demo stage instead of silently dropping their progress. This is a
-      // remembered user choice, never a fallback from a failed LIVE call.
-      APP.mode = "demo";
-      if (!global.WB.demo.restore()) global.WB.demo.reset();
-      APP.ui.stage = global.WB.demo.getState().stage || "DEFINE";
-      syncModeButtons("demo");
-    } else {
-      await restoreLive();
-    }
+    await restoreLive();
     renderShell();
     setView(APP.ui.stage || "DEFINE");
     renderGround();

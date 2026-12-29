@@ -1422,6 +1422,43 @@ def kg_status_endpoint(probe: bool = False):
     return _kg_status(probe=probe)
 
 
+@app.get("/api/kg/all")
+def kg_all(limit: int = 500):
+    """全量只读浏览：案例图谱全部 Claim 证据链 + label 统计（2026-12-29）。"""
+    from api.kg_overview import MAX_LIMIT, retrieve_graph_overview
+    from api.neo4j_client import Neo4jConfigError, Neo4jConnectionError, is_configured
+
+    if not is_configured():
+        return {"ok": False, "reason": "Neo4j 未配置：请在 .env 配置 NEO4J_URI / NEO4J_PASSWORD。"}
+    if not 1 <= limit <= MAX_LIMIT:
+        raise HTTPException(status_code=400, detail=f"limit 必须在 1..{MAX_LIMIT}")
+    try:
+        from api.neo4j_client import get_driver
+
+        data = retrieve_graph_overview(get_driver(), limit=limit)
+    except (Neo4jConfigError, Neo4jConnectionError) as exc:
+        return {"ok": False, "reason": str(exc)}
+    except Exception as exc:  # noqa: BLE001
+        log_exception(logger, "GET /api/kg/all", exc)
+        return {"ok": False, "reason": f"图谱检索异常：{exc.__class__.__name__}"}
+    return {
+        "ok": True,
+        "stats": data["stats"],
+        "total": data["total"],
+        "records": [
+            {
+                "claim_id": r["claim_id"],
+                "statement": r["statement"],
+                "excerpt": r["excerpt"],
+                "source_url": r["source_url"],
+                "source_title": r["source_title"],
+                "about_entity_id": r["about_entity_id"],
+            }
+            for r in data["records"]
+        ],
+    }
+
+
 @app.post("/api/kg/preview")
 def kg_preview(body: KgPreviewRequest):
     """只读预览图谱检索结果（不进入任何 Store，不产生 EvidencePack）。"""
@@ -1831,15 +1868,6 @@ def index():
     return {"message": "frontend not found; build frontend/index.html"}
 
 
-@app.get("/tools")
-def legacy_tools():
-    """Legacy tool page (single-shot post / topic / reply helpers)."""
-    index_path = FRONTEND_DIR / "index.html"
-    if index_path.exists():
-        return FileResponse(index_path)
-    return {"message": "frontend not found; build frontend/index.html"}
-
-
 @app.get("/favicon.ico", include_in_schema=False)
 def favicon():
     """Explicit no-content favicon.
@@ -1849,20 +1877,6 @@ def favicon():
     without shipping a binary asset.
     """
     return Response(status_code=204)
-
-
-@app.get("/prototype")
-def user_story_prototype():
-    """Mid-term user-facing interaction prototype (static, preset case data).
-
-    This page does not call the backend: the story directions, graph nodes and
-    evidence links are embedded fixtures from the Suzhou case. It is served for
-    design review only and is labelled as a prototype inside the page.
-    """
-    prototype_path = FRONTEND_DIR / "prototype" / "user-story-demo.html"
-    if prototype_path.exists():
-        return FileResponse(prototype_path)
-    return {"message": "prototype not found; expected frontend/prototype/user-story-demo.html"}
 
 
 if FRONTEND_DIR.exists():

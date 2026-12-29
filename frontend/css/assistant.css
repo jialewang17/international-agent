@@ -36,8 +36,8 @@
   position: fixed;
   right: 20px;
   bottom: 88px;
-  width: min(380px, calc(100vw - 32px));
-  max-height: min(560px, calc(100vh - 120px));
+  width: min(460px, calc(100vw - 32px));
+  max-height: min(640px, calc(100vh - 120px));
   display: flex;
   flex-direction: column;
   background: #ffffff;
@@ -223,6 +223,77 @@
 }
 .cs-kg-item a { color: #0e7c86; word-break: break-all; }
 .cs-kg-meta { color: #6c8683; font-size: 11.5px; margin-top: 3px; }
+.cs-kg-statement { font-weight: 600; color: #1d3a3d; }
+.cs-kg-excerpt {
+  margin-top: 4px;
+  color: #45605e;
+  font-size: 12px;
+  border-left: 2px solid #d2e7e5;
+  padding-left: 8px;
+}
+
+/* 帮助页分块 */
+.cs-help-block { margin: 0 0 14px; }
+.cs-help-title {
+  font-weight: 700;
+  color: #0e2f33;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.cs-faq-item {
+  background: #f7fbfa;
+  border-radius: 9px;
+  padding: 8px 11px;
+  margin: 6px 0;
+  font-size: 12.5px;
+  color: #33504f;
+}
+
+/* 表单行内排布 */
+.cs-field-row { display: flex; gap: 10px; }
+.cs-field-row .cs-field { flex: 1; min-width: 0; }
+.cs-field select {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #ccdcd9;
+  border-radius: 9px;
+  padding: 8px 8px;
+  font: inherit;
+  font-size: 13px;
+  background: #fbfdfd;
+}
+.cs-field select:focus {
+  outline: 2px solid rgba(14, 124, 134, 0.35);
+  border-color: #0e7c86;
+}
+
+/* 图谱页 */
+.cs-kg-actions { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; }
+.cs-kg-stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 10px 0;
+}
+.cs-kg-stat {
+  background: #f2f8f7;
+  border: 1px solid #d2e7e5;
+  border-radius: 10px;
+  padding: 8px 6px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cs-kg-stat b { font-size: 17px; color: #0e7c86; line-height: 1.1; }
+.cs-kg-stat span { font-size: 11px; color: #45605e; }
+.cs-kg-list { max-height: 300px; overflow-y: auto; margin-top: 6px; }
+.cs-kg-empty {
+  color: #6c8683;
+  font-size: 12.5px;
+  text-align: center;
+  padding: 14px 0;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .cs-assistant-fab, .cs-assistant-fab:hover { transition: none; transform: none; }

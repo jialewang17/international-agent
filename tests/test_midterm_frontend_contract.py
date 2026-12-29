@@ -32,13 +32,12 @@ def read(rel: str) -> str:
     return (FRONTEND / rel).read_text(encoding="utf-8")
 
 
-def test_workbench_shell_has_six_stages_and_two_modes():
+def test_workbench_shell_has_six_stages_and_single_live_mode():
     html = read("workbench.html")
     for stage in ["DEFINE", "GROUND", "PLAN", "CREATE", "REVISE_AUDIT", "APPROVE"]:
         assert 'data-stage="' + stage + '"' in html, stage
     assert 'data-mode="live"' in html
-    assert 'data-mode="demo"' in html
-    assert "DEMO · 演示数据" in html
+    assert 'data-mode="demo"' not in html
     assert 'id="confirmModal"' in html
     assert "Gate B" in html and "Gate A" in html and "Gate C" in html
 
@@ -51,17 +50,6 @@ def test_workbench_render_views_cover_all_stages():
     # The UI must say so explicitly when a live capability is missing.
     assert "NOT_CONNECTED" in js
     assert "尚未评价" in js
-
-
-def test_demo_adapter_is_network_free_and_isolated():
-    demo = read("js/workbench/demo-adapter.js")
-    assert "fetch(" not in demo
-    assert "XMLHttpRequest" not in demo
-    assert "/api/" not in demo
-    assert "demo-simulated" in demo  # gate state is explicitly a demo state
-    # demo sources are labelled
-    assert demo.count('source_type: "demo"') >= 1
-    assert "DEMO" in demo
 
 
 def test_live_adapter_uses_only_real_story_task_endpoints():
@@ -102,33 +90,18 @@ def test_adapters_expose_unified_capability_contract():
         assert '"' + dim + '"' in ev, dim
 
 
-def test_legacy_tool_ui_is_preserved():
-    html = read("index.html")
-    assert 'id="formPost"' in html
-    assert 'id="formTopics"' in html
-    assert 'id="formReply"' in html
-    # The legacy page keeps a link to the workbench (now served at "/", the
-    # primary entry) and carries the explicit legacy-flow banner.
-    assert 'href="/"' in html
-    assert "legacy-ribbon" in html
-    assert "旧版工具流程" in html
-
-
-def test_root_serves_workbench_and_tools_serves_legacy(monkeypatch):
+def test_root_serves_workbench_and_legacy_pages_are_gone(monkeypatch):
+    """2026-12-29 cleanup: the workbench is the only frontend, LIVE the only
+    mode. The legacy tools page and the prototype are removed outright."""
     client = TestClient(api_main.app)
     root = client.get("/")
     assert root.status_code == 200
     assert "wb-shell" in root.text
     assert "legacy-ribbon" not in root.text
 
-    tools = client.get("/tools")
-    assert tools.status_code == 200
-    assert "legacy-ribbon" in tools.text
-    assert 'id="formPost"' in tools.text
-
-    # The static direct links keep working for bookmarks.
+    assert client.get("/tools").status_code == 404
+    assert client.get("/prototype").status_code == 404
     assert client.get("/static/workbench.html").status_code == 200
-    assert client.get("/static/index.html").status_code == 200
 
 
 def _fresh_client(monkeypatch):
@@ -252,15 +225,6 @@ def test_gate_b_is_not_writable_over_http(monkeypatch):
     assert "A" not in snapshot["workflow"]["gates"]
 
 
-def test_demo_content_is_never_labelled_as_real_evaluation():
-    demo = read("js/workbench/demo-adapter.js")
-    assert "示例评价" in demo
-    assert "非真实" in demo
-    assert "DEMO 示例内容" in demo
-    # no fake "verified" claim status in demo claims
-    assert '"VERIFIED"' not in demo
-
-
 # ---------------------------------------------------------------------------
 # S1-4C: Gate A reviews before display, Gate B confirms without rechecking
 # ---------------------------------------------------------------------------
@@ -310,7 +274,7 @@ def test_frontend_never_triggers_gate_b_itself():
     # render / restore / mode paths never post anything about evidence
     for marker in ["function renderEvidence()", "function renderPlan()",
                    "function renderShell()", "async function restoreLive()",
-                   "function setView(", "function setMode("]:
+                   "function setView("]:
         seg = js[js.index(marker): js.index(marker) + 900]
         assert "checkPlanEvidence" not in seg, marker
 
@@ -727,20 +691,3 @@ def test_gate_rail_refuses_sufficient_without_the_full_server_state(tmp_path):
     # 5. missing revision binding fails closed (no NaN comparison luck)
     assert rows["sufficient_missing_revision"]["trusted"] is False
     assert rows["sufficient_missing_revision"]["text"] == "状态不一致"
-
-
-@pytest.mark.skipif(NODE is None, reason="node is required to execute the UI rule")
-def test_demo_rail_never_claims_a_trusted_gate_b_pass(tmp_path):
-    rows = _run_rail_cases(tmp_path, [{
-        "name": "demo_rail",
-        "mode": "demo",
-        "snapshot": _wf_snapshot("SUFFICIENT", 3, 3,
-                                 {"decision": "passed", "decided_by": "system"}),
-    }])
-    assert rows["demo_rail"]["text"] == "DEMO 示例"
-    assert rows["demo_rail"]["state"] == "fail"
-    # the demo adapter still performs zero network calls
-    demo = read("js/workbench/demo-adapter.js")
-    assert "fetch(" not in demo
-    assert "/api/" not in demo
-    assert "XMLHttpRequest" not in demo

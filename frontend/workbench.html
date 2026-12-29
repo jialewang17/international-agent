@@ -6,7 +6,7 @@
   <link rel="icon" href="data:," />
   <title>ChinaStory Agent · 六阶段工作台</title>
   <link rel="stylesheet" href="/static/css/workbench.css?v=s15e1" />
-  <link rel="stylesheet" href="/static/css/assistant.css?v=1" />
+  <link rel="stylesheet" href="/static/css/assistant.css?v=2" />
 </head>
 <body data-mode="live">
   <a class="skip-link" href="#wbMain">跳到主工作区</a>
@@ -23,24 +23,15 @@
     <div class="wb-taskline">
       <span class="wb-task-name" id="taskName">未开始任务</span>
       <span class="wb-stage-chip" id="stageChip">Define</span>
-      <span class="wb-demo-badge" id="demoBadge" hidden>DEMO · 演示数据</span>
     </div>
 
     <div class="wb-topbar-actions">
-      <div class="wb-modeswitch" role="group" aria-label="运行模式">
-        <button type="button" class="wb-mode-btn is-active" data-mode="live" aria-pressed="true">LIVE 真实</button>
-        <button type="button" class="wb-mode-btn" data-mode="demo" aria-pressed="false">体验演示</button>
-      </div>
-      <a class="wb-ghost-btn" href="/tools" title="打开仓库已有工具（发帖 / 选题 / 回复），属旧版单次工具流程">已有工具</a>
-      <a class="wb-ghost-btn" href="/prototype" target="_blank" rel="noopener" title="用户端交互演示原型（预置案例，不调用后端）">用户端原型</a>
-      <button type="button" class="wb-ghost-btn" id="btnContextToggle" aria-expanded="true" aria-controls="wbContext">上下文</button>
+      <span class="wb-env-chip is-live"><b>LIVE</b> 真实后端链路</span>
     </div>
   </header>
 
   <div class="wb-envbar" role="note" aria-label="状态图例">
     <span class="wb-env-chip is-live"><b>LIVE</b> 真实后端接口</span>
-    <span class="wb-env-chip is-demo"><b>DEMO</b> 预置演示数据</span>
-    <span class="wb-env-chip is-off"><b>NOT_CONNECTED</b> 能力尚未接入</span>
     <span class="wb-env-note">阶段与门禁状态以服务器返回为准，前端不判定通过。</span>
   </div>
 
@@ -340,7 +331,7 @@
 
         <div class="wb-banner is-offline" id="createNotConnected" hidden>
           <strong>正式生成能力说明</strong>
-          <p>LIVE 模式通过 trigger-only 接口调用后端正式 Create，绝不用独立草稿或演示数据替代；DEMO 模式仅展示标注为示例的交互内容。Part 2 仍为 NOT_CONNECTED，Gate C 保持阻断。</p>
+          <p>LIVE 模式通过 trigger-only 接口调用后端正式 Create，绝不用独立草稿或演示数据替代。Part 2 仍为 NOT_CONNECTED，Gate C 保持阻断。</p>
         </div>
 
         <div class="wb-create-layout">
@@ -358,7 +349,7 @@
               <button type="button" class="wb-seg-btn is-active" id="btnRoleTarget">英语目标稿</button>
               <button type="button" class="wb-seg-btn" id="btnRoleMaster">中文母稿</button>
             </div>
-            <p class="wb-help" id="genAdapterNote">Generation Adapter：LIVE 调用 trigger-only 正式 Create；DEMO 使用本地演示器。</p>
+            <p class="wb-help" id="genAdapterNote">Generation Adapter：LIVE 调用 trigger-only 正式 Create，产出 master/target 双版本。</p>
             <p class="wb-warn-text" id="genError" hidden></p>
             <div class="wb-version-meta" id="liveVersionInfo" hidden></div>
             <textarea class="wb-editor" id="contentEditor" rows="14" placeholder="生成结果将出现在这里。"></textarea>
@@ -431,7 +422,7 @@
           </div>
           <div class="wb-banner is-warn" id="evalNotConnected" hidden>
             <strong>尚无真实评价</strong>
-            <p>未评价或被 Part 1 阻断的内容不生成任何分数。DEMO 模式展示的是标注为「示例评价」的交互示意。</p>
+            <p>未评价或被 Part 1 阻断的内容不生成任何分数。</p>
           </div>
           <p class="wb-warn-text" id="evalError" hidden></p>
           <div class="wb-eval-grid" id="evalGrid"></div>
@@ -447,10 +438,10 @@
           </div>
           <div id="revisionResults" class="wb-prose"></div>
           <div id="versionHistory" class="wb-prose"></div>
-          <label class="wb-field"><span>自由文本修改说明（仅 DEMO）</span>
-            <textarea class="wb-textarea" id="reviseInstruction" rows="2" placeholder="DEMO 模式可输入修改说明；LIVE 自主优化由后端评价建议驱动，不接受自由文本。"></textarea></label>
+          <label class="wb-field"><span>自由文本修改说明</span>
+            <textarea class="wb-textarea" id="reviseInstruction" rows="2" placeholder="说明要改哪里，随正式修订契约发送给后端核验。"></textarea></label>
           <div class="wb-actions-row">
-            <button type="button" class="wb-secondary" id="btnRevise">应用修改并生成新版本（DEMO）</button>
+            <button type="button" class="wb-secondary" id="btnRevise">应用修改并生成新版本</button>
             <button type="button" class="wb-primary" id="btnGoApprove">前往最终审核</button>
           </div>
           <p class="wb-help" id="revisionHint">LIVE 自主修订由后端 S1-5B 正式契约执行；新版本不会继承旧版本已通过的核查状态。当前内存 Store 仅在本服务会话内有效，不跨重启持久化。</p>
@@ -547,10 +538,9 @@
 
   <script src="/static/js/workbench/utils.js?v=s15e1"></script>
   <script src="/static/js/workbench/story-api.js?v=s15e1"></script>
-  <script src="/static/js/workbench/demo-adapter.js?v=s15e1"></script>
   <script src="/static/js/workbench/generation-adapter.js?v=s15e1"></script>
   <script src="/static/js/workbench/evaluation-adapter.js?v=s15e1"></script>
   <script src="/static/js/workbench/workbench.js?v=s15e1"></script>
-  <script src="/static/js/assistant.js?v=1" defer></script>
+  <script src="/static/js/assistant.js?v=2" defer></script>
 </body>
 </html>
