@@ -207,6 +207,8 @@ def run_ground(
         evidence_gaps=[],
         retrieval_note=note,
         sources=list(pack.sources),
+        # 只读证据投影：让前端证据页在刷新后仍能把 ev_ 哈希渲染为事实原文。
+        evidence_items=list(pack.items),
     )
     return GroundOutcome(
         digest=digest,

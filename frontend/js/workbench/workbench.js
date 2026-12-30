@@ -27,6 +27,7 @@
       error: null,
       blocking: null,
       candidates: [],   // P0-2: real model plan candidates (draft proposals)
+      evidenceIndex: null,  // generate 响应附带的证据索引（ev_id → statement/source），刷新页面后为空
       reviewInFlight: false,  // LIVE planning and candidate review
       evidenceResult: null,     // last validated gate-a/check response (per task/plan/pack)
       evidenceError: null,      // human-readable failure text for the Plan panel
@@ -43,7 +44,7 @@
       createError: null,
       evalError: null,
     },
-    ui: { stage: "DEFINE", preview: "instagram", ctxOpen: false, modal: false, lastEvent: "" },
+    ui: { stage: "DEFINE", nav: "studio", preview: "instagram", ctxOpen: false, modal: false, lastEvent: "" },
   };
 
   /* ---------------- state helpers ---------------- */
@@ -134,19 +135,44 @@
     return out;
   }
 
-  function setView(stage) {
-    APP.ui.stage = stage;
+  function activateView(viewName) {
     $$(".wb-view").forEach(function (v) {
-      const active = v.getAttribute("data-view") === stage;
+      const active = v.getAttribute("data-view") === viewName;
       v.classList.toggle("is-active", active);
       v.hidden = !active;
     });
+  }
+
+  /* 用户导航：创作台（阶段视图）/ 故事证据 / 知识图谱（2026-12-29 UX 重构）。 */
+  function showNav(name) {
+    APP.ui.nav = name;
+    $$(".wb-nav-item").forEach(function (b) {
+      const on = b.getAttribute("data-nav") === name;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    if (name === "studio") {
+      setView(APP.ui.stage || "DEFINE");
+    } else if (name === "evidence") {
+      activateView("EVIDENCE");
+      renderEvidencePage();
+    } else if (name === "kg") {
+      activateView("KG");
+      renderKGPage();
+    }
+  }
+
+  function setView(stage) {
+    APP.ui.stage = stage;
     $$(".wb-stage-item").forEach(function (b) {
       const on = b.getAttribute("data-stage") === stage;
       b.classList.toggle("is-active", on);
       b.setAttribute("aria-selected", on ? "true" : "false");
     });
     $("#stageChip").textContent = STAGE_LABEL[stage] || stage;
+    /* 用户停在证据/图谱页时，后台阶段流转不抢屏（创作台回来时仍恢复到新阶段）。 */
+    if (APP.ui.nav && APP.ui.nav !== "studio") return;
+    activateView(stage);
     if (stage === "GROUND") renderGround();
     if (stage === "PLAN") renderPlan();
     if (stage === "CREATE") renderCreate();
@@ -363,11 +389,30 @@
     }
 
     liveGap.hidden = true;
-    sumBox.innerHTML = "<p>" + U.esc(ground.summary || ground.retrieval_note || "无摘要。") + "</p>";
+    // 知识摘要：把后端一句话摘要拆成统计徽章 + 核查状态说明
+    const sumText = String(ground.summary || ground.retrieval_note || "");
+    const mLocal = sumText.match(/本地检索\s*(\d+)\s*条/);
+    const mUser = sumText.match(/用户材料\s*(\d+)\s*条/);
+    const mMerge = sumText.match(/合并去重后\s*(\d+)\s*条证据\s*\/\s*(\d+)\s*个来源/);
+    if (mLocal || mMerge) {
+      const stats = [];
+      if (mLocal) stats.push(["本地知识库", mLocal[1]]);
+      if (mUser) stats.push(["用户材料", mUser[1]]);
+      if (mMerge) { stats.push(["合并证据", mMerge[1]]); stats.push(["来源", mMerge[2]]); }
+      let tail = mMerge ? sumText.slice(sumText.indexOf(mMerge[0]) + mMerge[0].length) : "";
+      tail = tail.replace(/^[；;。]\s*/, "").trim();
+      sumBox.innerHTML =
+        '<div class="wb-stat-row">' + stats.map(function (p) {
+          return '<span class="wb-stat"><b>' + U.esc(p[1]) + "</b><i>" + U.esc(p[0]) + "</i></span>";
+        }).join("") + "</div>" +
+        (tail ? '<p class="wb-help">' + U.esc(tail) + "</p>" : "");
+    } else {
+      sumBox.innerHTML = "<p>" + U.esc(ground.summary || ground.retrieval_note || "无摘要。") + "</p>";
+    }
     const gaps = ground.gaps || ground.evidence_gaps || [];
-    gapBox.innerHTML = gaps.length
-      ? gaps.map(function (g) { return "<li>" + U.esc(g) + "</li>"; }).join("")
-      : '<li class="wb-muted">未报告缺口。</li>';
+    const gapsCard = $("#groundGapsCard");
+    if (gapsCard) gapsCard.hidden = !gaps.length;
+    gapBox.innerHTML = gaps.map(function (g) { return "<li>" + U.esc(g) + "</li>"; }).join("");
     noteBox.textContent = ground.note || "";
     count.textContent = sources.length + " 条";
 
@@ -376,23 +421,28 @@
     } else {
       srcBox.innerHTML = sources.map(function (src) {
         const statusClass = { ok: "is-ok", warn: "is-warn", pending: "is-idle", failed: "is-bad" }[src.status] || "is-idle";
-        const statusText = { ok: "已获得资料", warn: "需要补充资料", pending: "资料来源待确认", failed: "检索失败" }[src.status] || "待确认";
+        const statusText = { ok: "已获得资料", warn: "需要补充资料", pending: "待确认", failed: "检索失败" }[src.status] || "待确认";
         const demoTag = src.source_type === "demo" ? '<span class="wb-tag is-warn">DEMO</span>' : "";
         const rawRef = String(src.url || src.uri || "");
         const href = U.safeHttpUrl(rawRef);
-        const refHtml = rawRef
-          ? (href
-            ? '<a href="' + U.esc(href) + '" target="_blank" rel="noopener noreferrer">' + U.esc(rawRef) + "</a>"
-            : '<span class="src-plain">' + U.esc(rawRef) + "</span>")
-          : "";
+        let domain = "";
+        try { domain = rawRef ? new URL(rawRef).hostname.replace(/^www\./, "") : ""; } catch (err) { domain = ""; }
+        const title = String(src.title || "").trim() || domain || "本地知识库条目";
+        const sid = String(src.source_id || "");
+        const refHtml = href
+          ? '<a class="wb-src-link" href="' + U.esc(href) + '" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>'
+          : (rawRef ? '<span class="src-plain">' + U.esc(rawRef) + "</span>" : "");
+        // 标题已是域名时不再重复显示；本地库条目用统一标签替代"待确认"
+        const metaDomain = domain && domain !== title ? "<span>" + U.esc(domain) + "</span>" : "";
+        const isLocal = !rawRef;
+        const statusLabel = isLocal && src.status === "pending" ? "本地证据库" : statusText;
         return '<article class="wb-source">' +
-          "<h3>" + U.esc(src.title) + "</h3>" +
-          '<div class="wb-src-meta">' + demoTag +
-          "<span>" + U.esc(src.institution || src.source_id || "未知机构") + "</span>" +
-          '<span class="wb-tag ' + statusClass + '">' + statusText + "</span></div>" +
-          "<p>" + U.esc(src.summary || "") + "</p>" +
+          "<h3>" + U.esc(title) + "</h3>" +
+          '<div class="wb-src-meta">' + metaDomain + demoTag +
+          '<span class="wb-tag ' + statusClass + '">' + statusLabel + "</span></div>" +
+          (src.summary ? "<p>" + U.esc(src.summary) + "</p>" : "") +
           (src.knowledge_point ? '<div class="wb-src-meta"><span>知识点：' + U.esc(src.knowledge_point) + "</span></div>" : "") +
-          refHtml +
+          (refHtml ? '<div class="wb-src-foot">' + refHtml + "</div>" : "") +
           "</article>";
       }).join("");
     }
@@ -473,12 +523,46 @@
     genBtn.hidden = isDemo || !APP.live.taskId || snap.workflow.stage !== "PLAN";
 
     liveGap.hidden = isDemo || Boolean(snap.plan) || rawDirections.length > 0;
-    if (!isDemo && !snap.plan && !rawDirections.length) {
-      list.innerHTML = '<p class="wb-muted">还没有方向。点击「生成故事方向」：先填写受众、体裁和语言，系统将只展示有依据的方向。</p>';
+    if (!isDemo && APP.live.generatingPlan) {
+      list.innerHTML = '<p class="wb-busy">正在生成故事方向…真实模型通常需要 30–90 秒，请稍候，页面会自动刷新结果。</p>';
+    } else if (!isDemo && !snap.plan && !rawDirections.length) {
+      list.innerHTML = '<p class="wb-muted">还没有方向。先完成上方「传播任务设置」（内容形式、目标语言、传播平台必填），再点击「生成故事方向」。系统将只展示有依据的方向。</p>';
     } else if (!rawDirections.length) {
       list.innerHTML = '<p class="wb-muted">暂无方向。</p>';
     } else {
       const selectedKey = (APP.mode === "demo") ? global.WB.demo.getState().selectedDirection : null;
+      // 2026-12-29：证据索引（生成响应附带）+ 来源标题映射，把 ev_ 哈希换成可读事实。
+      const evMap = {};
+      (APP.live.evidenceIndex || []).forEach(function (it) { evMap[it.evidence_id] = it; });
+      const srcTitle = {};
+      ((snap.ground && snap.ground.sources) || []).forEach(function (s) { srcTitle[s.source_id] = s; });
+      const evLines = function (ids) {
+        if (!ids || !ids.length) return "无";
+        return '<ul class="wb-ev-list">' + ids.map(function (id) {
+          const it = evMap[id];
+          if (!it) return "<li><code class=\"wb-src-id\">" + U.esc(id) + "</code></li>";
+          const src = srcTitle[it.source_id];
+          let srcHtml = "";
+          if (src) {
+            let domain = "";
+            const uri = String(src.uri || "");
+            try { domain = uri ? new URL(uri).hostname.replace(/^www\./, "") : ""; } catch (e) { domain = ""; }
+            const label = String(src.title || "").trim() || domain || "";
+            if (domain && U.safeHttpUrl(uri)) {
+              srcHtml = '<span class="wb-ev-src">—— <a href="' + U.esc(U.safeHttpUrl(uri)) + '" target="_blank" rel="noopener noreferrer">' + U.esc(label || domain) + "</a></span>";
+            } else if (label) {
+              srcHtml = '<span class="wb-ev-src">—— ' + U.esc(label) + "</span>";
+            }
+          }
+          return "<li>" + U.esc(it.statement) + srcHtml + "</li>";
+        }).join("") + "</ul>";
+      };
+      const gapLines = function (gaps) {
+        if (!gaps || !gaps.length) return "无";
+        return '<ul class="wb-ev-list is-gap">' + gaps.map(function (g) {
+          return "<li>" + U.esc(g) + "</li>";
+        }).join("") + "</ul>";
+      };
       const cards = isDemo ? rawDirections : rawDirections.map(function (c, i) {
         const p = c.plan || {};
         const evUnion = [];
@@ -497,16 +581,23 @@
           gaps: p.evidence_gaps || [],
         };
       });
+      const lang = (snap.task && snap.task.language) || "";
       list.innerHTML = cards.map(function (d) {
         const sel = selectedKey === d.key ? " is-selected" : "";
+        const row = function (label, value) {
+          return value ? "<dt>" + label + "</dt><dd>" + value + "</dd>" : "";
+        };
         return '<article class="wb-direction' + sel + '">' +
           '<h3><span>' + U.esc(d.title) + '</span><span class="wb-dir-key">' + U.esc(d.label || d.key) + "</span></h3>" +
           "<p>" + U.esc(d.idea) + "</p>" +
-          "<dl><dt>叙事切入</dt><dd>" + U.esc(d.angle) + "</dd>" +
-          "<dt>拟讲内容</dt><dd>" + U.esc(d.content) + "</dd>" +
-          "<dt>受众解释</dt><dd>" + U.esc(d.audience_note) + "</dd>" +
-          "<dt>关联证据</dt><dd>" + U.esc((d.evidence_ids || []).join("、") || "无") + "</dd>" +
-          "<dt>证据缺口</dt><dd>" + U.esc((d.gaps || []).join("；") || "无") + "</dd></dl>" +
+          "<dl>" +
+          row("叙事切入", d.angle ? U.esc(d.angle) : "") +
+          row("拟讲内容", d.content ? U.esc(d.content) : "") +
+          row("受众解释", d.audience_note ? U.esc(d.audience_note) : "") +
+          "<dt>关联证据</dt><dd>" + evLines(d.evidence_ids) + "</dd>" +
+          "<dt>证据缺口</dt><dd>" + gapLines(d.gaps) + "</dd>" +
+          "</dl>" +
+          (!isDemo && lang && lang !== "Chinese" ? '<p class="wb-muted wb-lang-note">方向内容按目标语言（' + U.esc(lang) + '）生成，最终成稿同为该语言。</p>' : "") +
           '<button type="button" class="wb-secondary" data-choose="' + U.esc(d.key) + '">选择这个方向</button>' +
           "</article>";
       }).join("");
@@ -567,6 +658,148 @@
     return global.WB.demo.getState().directions;
   }
 
+  /* ---------------- 用户视图：故事证据 / 知识图谱（2026-12-29） ---------------- */
+
+  function renderEvidencePage() {
+    const stats = $("#evStats");
+    const list = $("#evItemList");
+    const srcBox = $("#evSourceList");
+    const srcCount = $("#evSourceCount");
+    if (!stats || !list) return;
+    const snap = currentSnapshot();
+    const ground = snap && snap.ground;
+    if (!snap || !snap.task || !ground || !(ground.sources || []).length) {
+      stats.innerHTML = "";
+      list.innerHTML = '<li class="wb-muted">还没有证据。先在创作台创建任务并完成知识准备。</li>';
+      srcBox.innerHTML = '<p class="wb-muted">暂无来源。</p>';
+      srcCount.textContent = "0 条";
+      return;
+    }
+    const sources = ground.sources || [];
+    const items = ground.evidence_items || [];
+    const srcTitle = {};
+    sources.forEach(function (s) { srcTitle[s.source_id] = s; });
+    const evStatus = (snap.workflow && snap.workflow.evidence_status) || "NOT_EVALUATED";
+    const statusText = { NOT_EVALUATED: "未核查", PRELIMINARY: "初步", VERIFIED: "已核验", MISSING: "有缺口" }[evStatus] || evStatus;
+    stats.innerHTML =
+      '<span class="wb-stat"><b>' + items.length + '</b><i>条事实</i></span>' +
+      '<span class="wb-stat"><b>' + sources.length + '</b><i>个来源</i></span>' +
+      '<span class="wb-stat"><b>' + U.esc(statusText) + '</b><i>核查状态</i></span>';
+
+    if (!items.length) {
+      list.innerHTML = '<li class="wb-muted">证据清单为空（旧任务可能早于本功能创建，重新生成一次方向即可看到）。</li>';
+    } else {
+      list.innerHTML = items.map(function (it) {
+        const src = srcTitle[it.source_id];
+        let domain = "";
+        const uri = String((src && src.uri) || "");
+        try { domain = uri ? new URL(uri).hostname.replace(/^www\./, "") : ""; } catch (e) { domain = ""; }
+        const href = U.safeHttpUrl(uri);
+        const srcHtml = domain && href
+          ? '<a href="' + U.esc(href) + '" target="_blank" rel="noopener noreferrer">' + U.esc(domain) + "</a>"
+          : '<span class="wb-muted">本地证据</span>';
+        return "<li><div class=\"wb-ev-statement\">" + U.esc(it.statement) + "</div>" +
+          '<div class="wb-ev-foot">' + srcHtml +
+          (it.category ? '<span class="wb-src-id">' + U.esc(it.category) + "</span>" : "") +
+          '<button type="button" class="wb-link-btn" data-kg-find="' + U.esc(String(it.statement || "").slice(0, 12)) + '">在图谱中查看 ↗</button>' +
+          "</div></li>";
+      }).join("");
+      $$("#evItemList [data-kg-find]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          const kw = btn.getAttribute("data-kg-find");
+          showNav("kg");
+          const box = $("#kgSearch");
+          if (box) box.value = kw;
+          filterKG(kw);
+        });
+      });
+    }
+
+    srcCount.textContent = sources.length + " 条";
+    srcBox.innerHTML = sources.length ? sources.map(function (src) {
+      const uri = String(src.uri || "");
+      let domain = "";
+      try { domain = uri ? new URL(uri).hostname.replace(/^www\./, "") : ""; } catch (e) { domain = ""; }
+      const href = U.safeHttpUrl(uri);
+      const title = String(src.title || "").trim() || domain || "本地知识库条目";
+      const refHtml = href
+        ? '<a class="wb-src-link" href="' + U.esc(href) + '" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>'
+        : "";
+      return '<article class="wb-source">' +
+        "<h3>" + U.esc(title) + "</h3>" +
+        (domain && domain !== title ? '<div class="wb-src-meta"><span>' + U.esc(domain) + "</span></div>" : "") +
+        (refHtml ? '<div class="wb-src-foot">' + refHtml + "</div>" : "") +
+        "</article>";
+    }).join("") : '<p class="wb-muted">暂无来源。</p>';
+  }
+
+  let kgCache = null;   // {ok, stats, records, total} | {ok:false, reason}
+  let kgLoaded = false;
+
+  async function renderKGPage() {
+    const statsBox = $("#kgStats");
+    const listBox = $("#kgList");
+    const notCfg = $("#kgNotConfigured");
+    if (!listBox) return;
+    if (kgLoaded && kgCache) {
+      paintKG(statsBox, notCfg);
+      return;
+    }
+    listBox.innerHTML = '<p class="wb-muted">正在加载知识图谱…</p>';
+    const res = await U.getJSON("/api/kg/all?limit=1000", { timeout: 30000 });
+    kgCache = res && res.ok
+      ? { ok: true, stats: res.stats || {}, records: res.records || [], total: res.total || 0 }
+      : { ok: false, reason: (res && res.reason) || "图谱不可用" };
+    kgLoaded = true;
+    paintKG(statsBox, notCfg);
+  }
+
+  function paintKG(statsBox, notCfg) {
+    if (!kgCache.ok) {
+      notCfg.hidden = false;
+      $("#kgNotConfiguredText").textContent = kgCache.reason;
+      statsBox.innerHTML = "";
+      $("#kgList").innerHTML = '<p class="wb-muted">图谱不可用时，创作流程不受影响。</p>';
+      return;
+    }
+    notCfg.hidden = true;
+    const s = kgCache.stats || {};
+    statsBox.innerHTML =
+      '<span class="wb-stat"><b>' + (s.Claim || 0) + '</b><i>条声明</i></span>' +
+      '<span class="wb-stat"><b>' + (s.EvidenceSpan || 0) + '</b><i>个证据片段</i></span>' +
+      '<span class="wb-stat"><b>' + (s.Source || 0) + '</b><i>个来源</i></span>' +
+      '<span class="wb-stat"><b>' + (s.CulturalElement || 0) + '</b><i>个文化要素</i></span>';
+    const kw = ($("#kgSearch") && $("#kgSearch").value || "").trim().toLowerCase();
+    const records = kgCache.records.filter(function (r) {
+      if (!kw) return true;
+      return ((r.statement || "") + " " + (r.excerpt || "") + " " + (r.source_title || "")).toLowerCase().indexOf(kw) >= 0;
+    });
+    // 当前任务证据命中标注
+    const snap = currentSnapshot();
+    const myStatements = ((snap && snap.ground && snap.ground.evidence_items) || []).map(function (it) {
+      return String(it.statement || "");
+    });
+    $("#kgList").innerHTML = records.length ? '<ul class="wb-kg-list">' + records.map(function (r) {
+      const mine = myStatements.some(function (st) {
+        return st && r.statement && (r.statement.indexOf(st.slice(0, 10)) >= 0 || st.indexOf(String(r.statement).slice(0, 10)) >= 0);
+      });
+      const href = U.safeHttpUrl(String(r.source_url || ""));
+      return '<li class="wb-kg-item' + (mine ? " is-mine" : "") + '">' +
+        (mine ? '<span class="wb-tag is-ok">本故事使用</span>' : "") +
+        "<p><strong>" + U.esc(r.statement || "") + "</strong></p>" +
+        (r.excerpt ? '<p class="wb-muted">「' + U.esc(String(r.excerpt).slice(0, 120)) + (String(r.excerpt).length > 120 ? "…" : "") + "」</p>" : "") +
+        (href ? '<a class="wb-src-link" href="' + U.esc(href) + '" target="_blank" rel="noopener noreferrer">' + U.esc(r.source_title || "来源") + " ↗</a>" : "") +
+        "</li>";
+    }).join("") + "</ul>" : '<p class="wb-muted">没有匹配的声明。</p>';
+  }
+
+  function filterKG(kw) {
+    const statsBox = $("#kgStats");
+    const notCfg = $("#kgNotConfigured");
+    if (!kgCache || !kgCache.ok) return;
+    paintKG(statsBox, notCfg);
+  }
+
   function chooseDirection(key) {
     if (APP.mode !== "demo") { U.toast("LIVE 模式没有本地方向可选择", "bad"); return; }
     global.WB.demo.selectDirection(key);
@@ -581,10 +814,10 @@
     if (APP.mode === "demo") { U.toast("演示模式使用本地方向，无需生成", "bad"); return; }
     if (!APP.live.taskId) { U.toast("还没有任务", "bad"); return; }
     const settings = collectConfirmation();
-    if (!settings.audience || !settings.language || !settings.genre) {
+    if (!settings.genre || !settings.language || !settings.platform) {
       $("#btnDefineCheck").setAttribute("aria-expanded", "true");
       $("#defineCheckBody").hidden = false;
-      U.toast("请先填写受众、体裁和语言", "bad");
+      U.toast("请先完成任务设置：内容形式、目标语言、传播平台为必填", "bad");
       return;
     }
     const id = APP.live.taskId;
@@ -592,6 +825,7 @@
     if (APP.live.reviewInFlight) return;
     const btn = $("#btnGeneratePlan");
     APP.live.reviewInFlight = true;
+    APP.live.generatingPlan = true;
     APP.live.candidates = [];
     renderPlan();
     U.setLoading(btn, true);
@@ -613,12 +847,14 @@
       }
       APP.live.candidateSettings = JSON.stringify(settings);
       APP.live.candidates = (res.data && res.data.candidates) || [];
+      APP.live.evidenceIndex = (res.data && res.data.evidence_index) || null;
       if (!APP.live.candidates.length) {
         U.toast(res.data.note || "请补充相关证据", "bad");
       }
       renderPlan();
     } finally {
       APP.live.reviewInFlight = false;
+      APP.live.generatingPlan = false;
       U.setLoading(btn, false);
       if (APP.mode === "live" && APP.live.taskId === id) renderPlan();
     }
@@ -724,6 +960,7 @@
         if (!res.ok) await refreshEvidenceStatus();
         if (!res.ok) { U.toast("反馈提交失败：" + U.describeError(res.error), "bad"); return; }
         APP.live.snapshot = res.data.task || APP.live.snapshot;
+        APP.live.evidenceIndex = (res.data && res.data.evidence_index) || APP.live.evidenceIndex;
         box.value = "";
         // The old Plan is invalidated; a previous Gate A verdict is stale.
         APP.live.evidenceResult = null;
@@ -749,8 +986,8 @@
     const snap = currentSnapshot();
     if (!snap || !snap.plan) { U.toast("还没有可确认的方案", "bad"); return; }
     const conf = collectConfirmation();
-    if (!conf.audience || !conf.genre || !conf.language) {
-      U.toast("先在「确认传播任务设置」里填写受众、内容形式与语言", "bad");
+    if (!conf.genre || !conf.language || !conf.platform) {
+      U.toast("先完成任务设置：内容形式、目标语言、传播平台为必填", "bad");
       $("#btnDefineCheck").setAttribute("aria-expanded", "true");
       $("#defineCheckBody").hidden = false;
       return;
@@ -810,9 +1047,9 @@
     const conf = collectConfirmation();
     const errBox = $("#confirmError");
     errBox.hidden = true;
-    if (!conf.audience) { errBox.textContent = "请填写目标受众。"; errBox.hidden = false; return; }
     if (!conf.genre) { errBox.textContent = "请主动选择内容形式（不会自动识别）。"; errBox.hidden = false; return; }
     if (!conf.language) { errBox.textContent = "请选择目标语言。"; errBox.hidden = false; return; }
+    if (!conf.platform) { errBox.textContent = "请选择传播平台（暂不确定也是一种选择）。"; errBox.hidden = false; return; }
     const btn = $("#btnSubmitConfirm");
     U.setLoading(btn, true);
     try {
@@ -945,7 +1182,15 @@
     badge.className = "wb-tag " + badgeCls;
     badge.textContent = badgeText;
 
-    if (inFlight) progress.textContent = "正在审查当前方案的证据，请稍候……";
+    if (inFlight) {
+      if (APP.live.generatingPlan) {
+        progress.textContent = "正在生成方向并评估证据（含 Gate A），通常 30–90 秒……";
+        instruction.textContent = "生成中每个方向都会做证据评估；完成后选择方向即自动记录 Gate A 结果。请勿重复提交。";
+      } else {
+        progress.textContent = "正在处理方案修订，请稍候……";
+        instruction.textContent = "系统正在执行上一次提交，请勿重复操作。";
+      }
+    }
     else if (!jointPassed && evidencePassed) progress.textContent = "证据支持检查已通过，请确认传播任务与故事方案。";
     else if (evidenceInconsistent) progress.textContent = "服务器证据状态与门禁记录不一致，请刷新状态。";
     else if (evidencePassed) progress.textContent = "当前方案的证据支持检查已通过，可进入 Create。";
@@ -955,11 +1200,11 @@
     else progress.textContent = "等待证据检查。";
 
     instruction.hidden = false;
-    instruction.textContent = inFlight
-      ? "系统正在检查候选方案，请勿重复提交。"
-      : (ev === "NOT_EVALUATED" && !APP.live.evidenceError
+    if (!inFlight) {
+      instruction.textContent = ev === "NOT_EVALUATED" && !APP.live.evidenceError
         ? "生成时会检查每个方向，选择后在此显示该方案的检查状态。"
-        : "「刷新检查状态」只读取服务器最新状态，不会再次调用模型。");
+        : "「刷新检查状态」只读取服务器最新状态，不会再次调用模型。";
+    }
 
     errBox.hidden = !APP.live.evidenceError;
     if (APP.live.evidenceError) errBox.textContent = APP.live.evidenceError;
@@ -1926,6 +2171,15 @@
         if (stage === "PLAN") sendFeedback();
       }
     });
+
+    // 用户导航（2026-12-29 UX 重构）
+    $$(".wb-nav-item").forEach(function (b) {
+      b.addEventListener("click", function () { showNav(b.getAttribute("data-nav")); });
+    });
+    const kgSearch = $("#kgSearch");
+    if (kgSearch) {
+      kgSearch.addEventListener("input", function () { filterKG(kgSearch.value); });
+    }
   }
 
   async function boot() {

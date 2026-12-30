@@ -30,10 +30,16 @@ def _parse_topics(raw: str) -> List[Dict[str, str]]:
     topics: List[Dict[str, str]] = []
     # Prompt historically returns bracket triplets; accept 3+ element lists defensively.
     for chunk in re.findall(r"\[[^\[\]]+\]", raw or ""):
+        vals: Any = None
         try:
             vals = ast.literal_eval(chunk)
         except Exception:
-            continue
+            # Models emit bare (unquoted) tokens, e.g. "[Xinjiang cotton, forced labor, negative]";
+            # ast.literal_eval rejects those, so fall back to a comma split with quote stripping.
+            inner = chunk.strip().lstrip("[").rstrip("]")
+            parts = [p.strip().strip("'\"") for p in inner.split(",") if p.strip()]
+            if parts:
+                vals = parts
         if not isinstance(vals, (list, tuple)) or len(vals) < 3:
             continue
         aspect = str(vals[0]).strip()
@@ -88,7 +94,10 @@ def intl_comm_reply(
     plat = resolve_platform(platform)
     template = (get_prompt_dir() / "reply_generation_prompt.txt").read_text(encoding="utf-8")
     skill_block = format_skills_by_ids(["intl_comm"])
-    evidence_block = "\n".join(
+    evidence_block = (
+        "Verified local evidence (use ONLY the entries relevant to the comment's aspect; "
+        "ignore unrelated entries; do not invent details):\n"
+    ) + "\n".join(
         f"- [{e.get('category','')}] {e.get('statement','')} (source: {e.get('source','')})"
         for e in evidence
     ) or "- No verified local evidence was retrieved. Keep factual claims general and do not invent details."

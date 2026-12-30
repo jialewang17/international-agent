@@ -280,7 +280,8 @@ def test_frontend_never_triggers_gate_b_itself():
 
     # panel rendering stays state-driven and announces its own busy state
     assert 'setAttribute("aria-busy"' in js
-    assert "正在审查当前方案的证据，请稍候" in js
+    assert "正在生成方向并评估证据（含 Gate A）" in js
+    assert "请勿重复提交" in js
     # refresh is explicitly documented as a read, not a re-run
     assert "「刷新检查状态」只读取服务器最新状态，不会再次调用模型。" in js
 

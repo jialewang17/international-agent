@@ -248,10 +248,11 @@ def prepare_create_context(
         _require_gates(state, session)
 
         task = session.task
-        if (not task.audience or not task.language or not task.genre
+        # 2026-12-29：受众改为选填；Create 仅强校验 language / genre。
+        if (not task.language or not task.genre
                 or task.genre not in GENRES):
             raise CreateContextError(
-                "CONFIRMED_FIELDS_MISSING", "confirmed audience, language or genre is invalid"
+                "CONFIRMED_FIELDS_MISSING", "confirmed language or genre is invalid"
             )
 
         pack, pack_id = _require_evidence_binding(session, state, session_store.evidence_pack_store)

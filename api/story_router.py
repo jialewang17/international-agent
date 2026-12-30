@@ -184,8 +184,9 @@ def _settings(body):
     fields = body.model_dump(exclude={"expected_plan_revision"})
     for key in ("audience", "language"):
         fields[key] = fields[key].strip()
-    if not fields["audience"] or not fields["language"] or fields["genre"] not in GENRES:
-        raise WorkflowError("plan", "请填写受众、体裁和语言")
+    # 2026-12-29：受众选填（用户决策）；必填仅 genre / language，platform 由前端强制选择。
+    if not fields["language"] or fields["genre"] not in GENRES:
+        raise WorkflowError("plan", "请选择内容形式和目标语言")
     return fields
 
 
@@ -252,10 +253,19 @@ def _review_directions(task_id, body):
             plans = [plan_service.revise_plan(task, prior, body.instruction, ground, pack)]
         else:
             plans = [c.plan for c in plan_service.generate_plan_candidates(task, ground, pack)]
+        # 2026-12-29：多候选的证据评估按候选并行执行（每次评估独立构建模型客户端，
+        # 互不共享状态）；结果与 plans 顺序一一对应，SUFFICIENT 判定逻辑不变。
+        if len(plans) > 1:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=min(len(plans), 3)) as pool:
+                results = list(pool.map(
+                    lambda p: gate_b_service.assess_candidate(task, p, pack), plans
+                ))
+        else:
+            results = [gate_b_service.assess_candidate(task, plans[0], pack)]
         usable = {}
         rejected = []
-        for plan in plans:
-            result = gate_b_service.assess_candidate(task, plan, pack)
+        for plan, result in zip(plans, results):
             if result[0] == "SUFFICIENT":
                 usable[str(uuid4())] = ReviewedDirection(
                     task, plan.model_copy(deep=True), pack, revision, result
@@ -270,6 +280,13 @@ def _review_directions(task_id, body):
                     or store.evidence_pack_store.get(ground.evidence_pack_id) != pack):
                 raise WorkflowError(EVIDENCE_GATE, "检查期间任务或证据已变更，请重新生成")
             session.directions = usable
+            # 2026-12-29：附带证据索引（事实原文 + 来源），前端用它把 ev_ 哈希
+            # 渲染成可读条目。只读投影，不改变任何门禁语义。
+            evidence_index = [
+                {"evidence_id": it.evidence_id, "source_id": it.source_id,
+                 "statement": it.statement}
+                for it in pack.items
+            ]
             if feedback:
                 status = {"status": "FAILED", "code": "EVIDENCE_INSUFFICIENT",
                           "message": "修订缺少充分依据，请补充资料或重新规划"}
@@ -278,7 +295,8 @@ def _review_directions(task_id, body):
                     status = {"status": "SUCCEEDED", "plan_version": session.plan.version,
                               "evidence_pack_id": pack.evidence_pack_id}
                 return {"feedback_recorded": True, "planner_update_pending": session.plan_update_pending,
-                        "plan_revision": status, "task": store.snapshot(task_id)}
+                        "plan_revision": status, "task": store.snapshot(task_id),
+                        "evidence_index": evidence_index}
             return {
                 "candidates": [
                     {"candidate_id": key, "angle": item.plan.selected_angles[0],
@@ -289,6 +307,7 @@ def _review_directions(task_id, body):
                 "task": store.snapshot(task_id),
                 "rejected_statuses": rejected,
                 "evidence_pack_id": pack.evidence_pack_id,
+                "evidence_index": evidence_index,
                 "note": "只展示有据方向" if usable else "没有证据充分的方向，请补充资料或缩小范围",
             }
     finally:

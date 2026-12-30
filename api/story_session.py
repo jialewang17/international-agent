@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from api.gate_contract import EVIDENCE_GATE, GATE_SCHEMA_VERSION, JOINT_GATE
 from api.evidence_store import EvidencePackStore, EvidenceStoreError
-from api.schemas import GateDecision, Source, EvidencePack
+from api.schemas import GateDecision, Source, EvidencePack, EvidenceItem
 from api.workflow import WorkflowError, WorkflowStateMachine, workflow_state_machine
 
 GENRES = frozenset({"post", "news", "feature", "indepth", "script"})
@@ -66,6 +66,9 @@ class GroundDigest(BaseModel):
     # P0-1: verbatim projection of the canonical EvidencePack sources so the
     # frontend can render real source cards. Never fabricated; spans stay [].
     sources: List[Source] = Field(default_factory=list)
+    # 2026-12-29：只读证据投影（事实原文），供前端「故事证据」页把 ev_ 哈希
+    # 渲染为可读条目；刷新页面后依然可用。spans 不投影（恒 []）。
+    evidence_items: List[EvidenceItem] = Field(default_factory=list)
 
 
 class StorySection(BaseModel):
@@ -95,7 +98,8 @@ class UserPlanFeedback(BaseModel):
 
 class JointConfirmation(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    audience: str = Field(min_length=1)
+    # 2026-12-29：受众改为选填（用户决策）；必填仅 genre / language，platform 由前端强制选择。
+    audience: str = ""
     genre: str = Field(min_length=1)
     language: str = Field(min_length=1)
     audience_knowledge: Literal["none", "limited", "some", "expert", "unknown"] = "unknown"
@@ -345,8 +349,8 @@ class StorySessionStore:
                 raise WorkflowError(JOINT_GATE, "new Narrative Plan required after feedback")
             if confirmation.genre not in GENRES:
                 raise WorkflowError(JOINT_GATE, "unsupported genre; explicit choice required")
-            if not confirmation.audience.strip() or not confirmation.language.strip():
-                raise WorkflowError(JOINT_GATE, "audience and language are required")
+            if not confirmation.language.strip():
+                raise WorkflowError(JOINT_GATE, "language is required")
             if session.joint_confirmed:
                 raise WorkflowError(JOINT_GATE, "this Plan revision has already been confirmed")
             updated = session.task.model_copy(update={

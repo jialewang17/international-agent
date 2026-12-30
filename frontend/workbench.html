@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" href="data:," />
-  <title>ChinaStory Agent · 六阶段工作台</title>
-  <link rel="stylesheet" href="/static/css/workbench.css?v=s15e1" />
+  <title>ChinaStory Agent · 国际传播创作台</title>
+  <link rel="stylesheet" href="/static/css/workbench.css?v=s15e6" />
   <link rel="stylesheet" href="/static/css/assistant.css?v=2" />
 </head>
 <body data-mode="live">
@@ -16,7 +16,7 @@
       <div class="wb-brand-mark" aria-hidden="true">故</div>
       <div class="wb-brand-text">
         <strong>ChinaStory Agent</strong>
-        <span>国际传播六阶段工作台</span>
+        <span>国际传播创作台</span>
       </div>
     </div>
 
@@ -36,52 +36,62 @@
   </div>
 
   <div class="wb-shell">
-    <nav class="wb-stages" id="wbStages" aria-label="阶段导航">
-      <p class="wb-nav-title">六阶段</p>
-      <ol class="wb-stage-list" role="tablist" aria-orientation="vertical">
-        <li>
-          <button type="button" class="wb-stage-item is-active" role="tab" data-stage="DEFINE" aria-selected="true">
-            <span class="wb-stage-dot" aria-hidden="true"></span>
-            <span class="wb-stage-label">Define<em>定义</em></span>
-            <span class="wb-stage-state" data-state-label>进行中</span>
-          </button>
-        </li>
-        <li>
-          <button type="button" class="wb-stage-item" role="tab" data-stage="GROUND" aria-selected="false">
-            <span class="wb-stage-dot" aria-hidden="true"></span>
-            <span class="wb-stage-label">Ground<em>知识准备</em></span>
-            <span class="wb-stage-state" data-state-label>待开始</span>
-          </button>
-        </li>
-        <li>
-          <button type="button" class="wb-stage-item" role="tab" data-stage="PLAN" aria-selected="false">
-            <span class="wb-stage-dot" aria-hidden="true"></span>
-            <span class="wb-stage-label">Plan<em>故事方案</em></span>
-            <span class="wb-stage-state" data-state-label>待开始</span>
-          </button>
-        </li>
-        <li>
-          <button type="button" class="wb-stage-item" role="tab" data-stage="CREATE" aria-selected="false">
-            <span class="wb-stage-dot" aria-hidden="true"></span>
-            <span class="wb-stage-label">Create<em>内容生成</em></span>
-            <span class="wb-stage-state" data-state-label>待开始</span>
-          </button>
-        </li>
-        <li>
-          <button type="button" class="wb-stage-item" role="tab" data-stage="REVISE_AUDIT" aria-selected="false">
-            <span class="wb-stage-dot" aria-hidden="true"></span>
-            <span class="wb-stage-label">Revise &amp; Audit<em>修改与评估</em></span>
-            <span class="wb-stage-state" data-state-label>待开始</span>
-          </button>
-        </li>
-        <li>
-          <button type="button" class="wb-stage-item" role="tab" data-stage="APPROVE" aria-selected="false">
-            <span class="wb-stage-dot" aria-hidden="true"></span>
-            <span class="wb-stage-label">Approve<em>最终审核</em></span>
-            <span class="wb-stage-state" data-state-label>待开始</span>
-          </button>
-        </li>
-      </ol>
+    <nav class="wb-stages" id="wbStages" aria-label="任务导航">
+      <p class="wb-nav-title">任务</p>
+      <ul class="wb-nav-list" role="tablist" aria-orientation="vertical">
+        <li><button type="button" class="wb-nav-item is-active" role="tab" data-nav="studio" aria-selected="true">创作台<em>一步步完成这个故事的传播</em></button></li>
+        <li><button type="button" class="wb-nav-item" role="tab" data-nav="evidence" aria-selected="false">故事证据<em>这个故事用了哪些事实</em></button></li>
+        <li><button type="button" class="wb-nav-item" role="tab" data-nav="kg" aria-selected="false">知识图谱<em>图谱全貌与证据位置</em></button></li>
+      </ul>
+
+      <details class="wb-stage-fold" id="wbStageFold">
+        <summary>阶段详情 · Define → Approve</summary>
+        <ol class="wb-stage-list" role="tablist" aria-orientation="vertical">
+          <li>
+            <button type="button" class="wb-stage-item is-active" role="tab" data-stage="DEFINE" aria-selected="true">
+              <span class="wb-stage-dot" aria-hidden="true"></span>
+              <span class="wb-stage-label">Define<em>定义</em></span>
+              <span class="wb-stage-state" data-state-label>进行中</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="wb-stage-item" role="tab" data-stage="GROUND" aria-selected="false">
+              <span class="wb-stage-dot" aria-hidden="true"></span>
+              <span class="wb-stage-label">Ground<em>知识准备</em></span>
+              <span class="wb-stage-state" data-state-label>待开始</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="wb-stage-item" role="tab" data-stage="PLAN" aria-selected="false">
+              <span class="wb-stage-dot" aria-hidden="true"></span>
+              <span class="wb-stage-label">Plan<em>故事方案</em></span>
+              <span class="wb-stage-state" data-state-label>待开始</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="wb-stage-item" role="tab" data-stage="CREATE" aria-selected="false">
+              <span class="wb-stage-dot" aria-hidden="true"></span>
+              <span class="wb-stage-label">Create<em>内容生成</em></span>
+              <span class="wb-stage-state" data-state-label>待开始</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="wb-stage-item" role="tab" data-stage="REVISE_AUDIT" aria-selected="false">
+              <span class="wb-stage-dot" aria-hidden="true"></span>
+              <span class="wb-stage-label">Revise &amp; Audit<em>修改与评估</em></span>
+              <span class="wb-stage-state" data-state-label>待开始</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="wb-stage-item" role="tab" data-stage="APPROVE" aria-selected="false">
+              <span class="wb-stage-dot" aria-hidden="true"></span>
+              <span class="wb-stage-label">Approve<em>最终审核</em></span>
+              <span class="wb-stage-state" data-state-label>待开始</span>
+            </button>
+          </li>
+        </ol>
+        <p class="wb-nav-note">阶段与门禁由后端流程管理；你只需要在创作台里做选择。</p>
+      </details>
 
       <div class="wb-gates">
         <p class="wb-nav-title">门禁</p>
@@ -153,14 +163,8 @@
           <div class="wb-card">
             <h2 class="wb-card-title">知识摘要</h2>
             <div id="groundSummary" class="wb-prose"><p class="wb-muted">等待 Ground 结果。</p></div>
-            <div class="wb-legend" aria-label="证据状态图例">
-              <span class="wb-tag is-ok">已获得资料</span>
-              <span class="wb-tag is-warn">需要补充资料</span>
-              <span class="wb-tag is-idle">资料来源待确认</span>
-              <span class="wb-tag is-bad">检索失败</span>
-            </div>
           </div>
-          <div class="wb-card">
+          <div class="wb-card" id="groundGapsCard">
             <h2 class="wb-card-title">证据缺口</h2>
             <ul class="wb-gap-list" id="groundGaps"><li class="wb-muted">暂无缺口信息。</li></ul>
             <p class="wb-help" id="groundNote"></p>
@@ -195,6 +199,63 @@
           <p>请先填写传播任务设置，再选择「生成故事方向」。只展示通过证据支持检查的方向。</p>
         </div>
 
+        <div class="wb-card" id="defineCheckCard">
+          <button type="button" class="wb-fold-head" id="btnDefineCheck" aria-expanded="true" aria-controls="defineCheckBody">
+            <span>传播任务设置</span>
+            <em>第 1 步 · 先完成此设置再生成方向 · Gate B 的一部分（内容形式 / 目标语言 / 传播平台必填）</em>
+          </button>
+          <div class="wb-fold-body" id="defineCheckBody">
+            <div class="wb-form-grid">
+              <label class="wb-field"><span>目标受众 <b class="wb-soft">选填</b></span>
+                <input class="wb-input" id="confAudience" type="text" placeholder="例如：对文化话题感兴趣的美国青年" /></label>
+              <label class="wb-field"><span>目标地区 <b class="wb-soft">选填</b></span>
+                <select class="wb-select" id="confRegion">
+                  <option value="">请选择</option>
+                  <option>美国</option><option>英国</option><option>欧洲其他</option>
+                  <option>东南亚</option><option>中东</option><option>非洲</option><option>拉美</option><option>全球</option>
+                </select></label>
+              <label class="wb-field"><span>受众对主题的了解程度 <b class="wb-soft">选填</b></span>
+                <select class="wb-select" id="confKnowledge">
+                  <option value="unknown">不确定</option>
+                  <option value="none">完全不了解</option>
+                  <option value="limited">听说过但不了解细节</option>
+                  <option value="some">有一定了解</option>
+                  <option value="expert">比较了解或专业</option>
+                </select></label>
+              <label class="wb-field"><span>内容形式 <b class="wb-req">必填</b></span>
+                <select class="wb-select" id="confGenre">
+                  <option value="">请选择</option>
+                  <option value="post">社交帖文</option>
+                  <option value="news">新闻通稿</option>
+                  <option value="feature">新闻特稿</option>
+                  <option value="indepth">深度报道</option>
+                  <option value="script">短视频脚本</option>
+                </select></label>
+              <label class="wb-field"><span>目标语言 <b class="wb-req">必填</b></span>
+                <select class="wb-select" id="confLanguage">
+                  <option value="">请选择</option>
+                  <option value="English">英语</option>
+                  <option value="Chinese">中文</option>
+                  <option value="other" disabled>其他（后端暂未支持）</option>
+                </select></label>
+              <label class="wb-field"><span>传播平台 <b class="wb-req">必填</b></span>
+                <select class="wb-select" id="confPlatform">
+                  <option value="">请选择</option>
+                  <option value="instagram">Instagram</option>
+                  <option value="x">X</option>
+                  <option value="tiktok">TikTok</option>
+                  <option value="youtube">YouTube</option>
+                  <option value="facebook">Facebook</option>
+                  <option value="other">其他</option>
+                  <option value="undecided">暂不确定</option>
+                </select></label>
+            </div>
+            <label class="wb-field"><span>用户补充要求 <span class="wb-soft">可选</span></span>
+              <textarea class="wb-textarea" id="confRequirements" rows="2" placeholder="例如：避免说教口吻，多用具体细节。"></textarea></label>
+            <p class="wb-help">内容形式不会自动识别；受众了解程度不由国籍或年龄推断。</p>
+          </div>
+        </div>
+
         <div class="wb-plan-layout">
           <div class="wb-plan-col">
             <div class="wb-card">
@@ -215,63 +276,6 @@
               </div>
               <div id="planPreview" class="wb-prose"><p class="wb-muted">选择一个故事方向后显示方案。</p></div>
               <div class="wb-plan-meta" id="planMeta"></div>
-            </div>
-
-            <div class="wb-card" id="defineCheckCard">
-              <button type="button" class="wb-fold-head" id="btnDefineCheck" aria-expanded="false" aria-controls="defineCheckBody">
-                <span>确认传播任务设置</span>
-                <em>Define 决策 · Gate B 的一部分</em>
-              </button>
-              <div class="wb-fold-body" id="defineCheckBody" hidden>
-                <div class="wb-form-grid">
-                  <label class="wb-field"><span>目标受众</span>
-                    <input class="wb-input" id="confAudience" type="text" placeholder="例如：对文化话题感兴趣的美国青年" /></label>
-                  <label class="wb-field"><span>目标地区</span>
-                    <select class="wb-select" id="confRegion">
-                      <option value="">请选择</option>
-                      <option>美国</option><option>英国</option><option>欧洲其他</option>
-                      <option>东南亚</option><option>中东</option><option>非洲</option><option>拉美</option><option>全球</option>
-                    </select></label>
-                  <label class="wb-field"><span>受众对主题的了解程度</span>
-                    <select class="wb-select" id="confKnowledge">
-                      <option value="unknown">不确定</option>
-                      <option value="none">完全不了解</option>
-                      <option value="limited">听说过但不了解细节</option>
-                      <option value="some">有一定了解</option>
-                      <option value="expert">比较了解或专业</option>
-                    </select></label>
-                  <label class="wb-field"><span>内容形式 <b class="wb-req">需主动选择</b></span>
-                    <select class="wb-select" id="confGenre">
-                      <option value="">请选择</option>
-                      <option value="post">社交帖文</option>
-                      <option value="news">新闻通稿</option>
-                      <option value="feature">新闻特稿</option>
-                      <option value="indepth">深度报道</option>
-                      <option value="script">短视频脚本</option>
-                    </select></label>
-                  <label class="wb-field"><span>目标语言</span>
-                    <select class="wb-select" id="confLanguage">
-                      <option value="">请选择</option>
-                      <option value="English">英语</option>
-                      <option value="Chinese">中文</option>
-                      <option value="other" disabled>其他（后端暂未支持）</option>
-                    </select></label>
-                  <label class="wb-field"><span>传播平台</span>
-                    <select class="wb-select" id="confPlatform">
-                      <option value="">请选择</option>
-                      <option value="instagram">Instagram</option>
-                      <option value="x">X</option>
-                      <option value="tiktok">TikTok</option>
-                      <option value="youtube">YouTube</option>
-                      <option value="facebook">Facebook</option>
-                      <option value="other">其他</option>
-                      <option value="undecided">暂不确定</option>
-                    </select></label>
-                </div>
-                <label class="wb-field"><span>用户补充要求 <span class="wb-soft">可选</span></span>
-                  <textarea class="wb-textarea" id="confRequirements" rows="2" placeholder="例如：避免说教口吻，多用具体细节。"></textarea></label>
-                <p class="wb-help">内容形式不会自动识别；受众了解程度不由国籍或年龄推断。</p>
-              </div>
             </div>
           </div>
 
@@ -478,6 +482,47 @@
           </div>
         </div>
       </section>
+      <!-- ============ EVIDENCE（用户视图） ============ -->
+      <section class="wb-view" id="viewEvidence" data-view="EVIDENCE" aria-labelledby="titleEvidence" hidden>
+        <header class="wb-view-head">
+          <p class="wb-eyebrow">本任务的证据</p>
+          <h1 id="titleEvidence">这个故事用了哪些事实</h1>
+          <p class="wb-lede">每条事实都带原始来源，可点击核对。证据尚未经过独立事实核查。</p>
+        </header>
+        <div class="wb-stat-row" id="evStats"></div>
+        <div class="wb-card">
+          <h2 class="wb-card-title">事实清单</h2>
+          <ul class="wb-ev-page" id="evItemList"><li class="wb-muted">还没有任务。先在创作台创建任务。</li></ul>
+        </div>
+        <div class="wb-card">
+          <div class="wb-card-head">
+            <h2 class="wb-card-title">资料来源</h2>
+            <span class="wb-count" id="evSourceCount">0 条</span>
+          </div>
+          <div class="wb-source-list" id="evSourceList"><p class="wb-muted">暂无来源。</p></div>
+        </div>
+      </section>
+
+      <!-- ============ KNOWLEDGE GRAPH（用户视图） ============ -->
+      <section class="wb-view" id="viewKG" data-view="KG" aria-labelledby="titleKG" hidden>
+        <header class="wb-view-head">
+          <p class="wb-eyebrow">知识图谱</p>
+          <h1 id="titleKG">图谱全貌</h1>
+          <p class="wb-lede">声明 → 证据片段 → 来源 的完整链路。本故事用到的证据会标注出来。</p>
+        </header>
+        <div class="wb-banner is-offline" id="kgNotConfigured" hidden>
+          <strong>知识图谱尚未连接</strong>
+          <p id="kgNotConfiguredText">Neo4j 凭据未配置，图谱浏览暂不可用；其他功能不受影响。</p>
+        </div>
+        <div class="wb-stat-row" id="kgStats"></div>
+        <div class="wb-card">
+          <div class="wb-card-head">
+            <h2 class="wb-card-title">图谱证据链</h2>
+            <input class="wb-input" id="kgSearch" type="search" placeholder="搜索声明关键词…" style="max-width:220px" />
+          </div>
+          <div id="kgList" class="wb-prose"><p class="wb-muted">加载中…</p></div>
+        </div>
+      </section>
     </main>
 
     <aside class="wb-context" id="wbContext" aria-label="上下文面板">
@@ -540,7 +585,7 @@
   <script src="/static/js/workbench/story-api.js?v=s15e1"></script>
   <script src="/static/js/workbench/generation-adapter.js?v=s15e1"></script>
   <script src="/static/js/workbench/evaluation-adapter.js?v=s15e1"></script>
-  <script src="/static/js/workbench/workbench.js?v=s15e1"></script>
+  <script src="/static/js/workbench/workbench.js?v=s15e6"></script>
   <script src="/static/js/assistant.js?v=2" defer></script>
 </body>
 </html>
