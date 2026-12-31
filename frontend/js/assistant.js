@@ -48,7 +48,7 @@
             <div class="cs-help-title">六阶段怎么走？</div>
             <ul class="cs-help-stage">
               <li><span class="idx">1</span><span><b>Define 定义任务</b>：写下主题和你手里的材料，点「开始检索」。</span></li>
-              <li><span class="idx">2</span><span><b>Ground 知识准备</b>：系统自动检索本地知识库 + Neo4j 苏绣图谱，产出证据包。</span></li>
+              <li><span class="idx">2</span><span><b>Ground 知识准备</b>：系统自动检索最新版非遗知识库 + Neo4j 非遗知识图谱，产出证据包。</span></li>
               <li><span class="idx">3</span><span><b>Plan 故事方案</b>：模型给候选方向，证据不足的方向直接被 Gate A 排除；你选定并确认。</span></li>
               <li><span class="idx">4</span><span><b>Create 正式生成</b>：按确认的方案生成 master（中文）+ target（外文）双版本。</span></li>
               <li><span class="idx">5</span><span><b>Revise & Audit 事实核验</b>：逐句 Claim 对照证据，通过才建事实锁。</span></li>

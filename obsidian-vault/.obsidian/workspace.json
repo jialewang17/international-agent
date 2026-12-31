@@ -1,0 +1,235 @@
+{
+  "main": {
+    "id": "d04dd99ff0e492a9",
+    "type": "split",
+    "children": [
+      {
+        "id": "ac888f55fe70fb40",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "9a1cfa53934fa62b",
+            "type": "leaf",
+            "state": {
+              "type": "markdown",
+              "state": {
+                "file": "99 资料存档/对外交流/中国故事选题口径.md",
+                "mode": "source",
+                "source": false,
+                "backlinks": null,
+                "propertiesDisplay": null,
+                "inlineTitle": null
+              },
+              "icon": "lucide-file",
+              "title": "中国故事选题口径"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "vertical"
+  },
+  "left": {
+    "id": "8ef13710028f94ae",
+    "type": "split",
+    "children": [
+      {
+        "id": "f8b0147c3aefc7ca",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "3f0329c3dcf12999",
+            "type": "leaf",
+            "state": {
+              "type": "file-explorer",
+              "state": {
+                "sortOrder": "alphabetical",
+                "autoReveal": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-folder-closed",
+              "title": "文件列表"
+            }
+          },
+          {
+            "id": "c68dfc17cd5b5b73",
+            "type": "leaf",
+            "state": {
+              "type": "search",
+              "state": {
+                "query": "tag:华侨社群",
+                "matchingCase": false,
+                "explainSearch": false,
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical"
+              },
+              "icon": "lucide-search",
+              "title": "搜索"
+            }
+          },
+          {
+            "id": "f52646ef4fa77af3",
+            "type": "leaf",
+            "state": {
+              "type": "bookmarks",
+              "state": {
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-bookmark",
+              "title": "书签"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300
+  },
+  "right": {
+    "id": "ddb8415937fca8dc",
+    "type": "split",
+    "children": [
+      {
+        "id": "969329531dc44345",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "470736c48192f38b",
+            "type": "leaf",
+            "state": {
+              "type": "backlink",
+              "state": {
+                "file": "对外交流·外来传入.md",
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical",
+                "showSearch": false,
+                "searchQuery": "",
+                "backlinkCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-coming-in",
+              "title": "反向链接"
+            }
+          },
+          {
+            "id": "ed19bac90b65111a",
+            "type": "leaf",
+            "state": {
+              "type": "outgoing-link",
+              "state": {
+                "linksCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-going-out",
+              "title": "出链"
+            }
+          },
+          {
+            "id": "9e7e265aeb017c65",
+            "type": "leaf",
+            "state": {
+              "type": "tag",
+              "state": {
+                "sortOrder": "frequency",
+                "useHierarchy": true,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-tags",
+              "title": "标签"
+            }
+          },
+          {
+            "id": "825749af2b4c1340",
+            "type": "leaf",
+            "state": {
+              "type": "all-properties",
+              "state": {
+                "sortOrder": "frequency",
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-archive",
+              "title": "添加笔记属性"
+            }
+          },
+          {
+            "id": "2f7a8fd2d0c3fd48",
+            "type": "leaf",
+            "state": {
+              "type": "outline",
+              "state": {
+                "file": "泉州·饮食与海丝物产.md",
+                "followCursor": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-list",
+              "title": "大纲"
+            }
+          }
+        ],
+        "currentTab": 4
+      }
+    ],
+    "direction": "horizontal",
+    "width": 200,
+    "collapsed": true
+  },
+  "left-ribbon": {
+    "hiddenItems": {
+      "switcher:打开快速切换": false,
+      "graph:查看关系图谱": false,
+      "canvas:新建白板": false,
+      "daily-notes:打开/创建今天的日记": false,
+      "templates:插入模板": false,
+      "command-palette:打开命令面板": false,
+      "bases:新建数据库": false
+    }
+  },
+  "active": "9a1cfa53934fa62b",
+  "lastOpenFiles": [
+    "01 门类/03 传统舞蹈/安塞腰鼓.md",
+    "02 法律法规/保护非物质文化遗产公约.md",
+    "02 法律法规/大理州非物质文化遗产保护条例.md",
+    "01 门类/05 曲艺/官网·中华古籍数字资源库（话本、弹词、宝卷、唱本）.md",
+    "99 资料存档/权威资料源/五官网资料索引.md",
+    "01 门类/15 非遗传承与学科建设/贵阳人文科技学院非物质文化遗产保护专业建设情况.md",
+    "01 门类/15 非遗传承与学科建设/西安音乐学院非物质文化遗产保护本科专业建设现状与特色.md",
+    "01 门类/15 非遗传承与学科建设/河北美术学院非物质文化遗产保护专业建设总结.md",
+    "01 门类/15 非遗传承与学科建设/广西民族大学非遗保护专业的建设现状及特色.md",
+    "01 门类/15 非遗传承与学科建设/安徽艺术学院开设非遗保护专业的创新举措.md",
+    "01 门类/15 非遗传承与学科建设/凯里学院非物质文化遗产保护学科简述.md",
+    "01 门类/14 文物与非遗协同保护/镜里千秋——中国古代铜镜文化.md",
+    "01 门类/14 文物与非遗协同保护/科技的力量.md",
+    "01 门类/14 文物与非遗协同保护/中国古代瓷器.md",
+    "01 门类/14 文物与非遗协同保护/中国古代玉器.md",
+    "01 门类/14 文物与非遗协同保护/中国古代服饰文化.md",
+    "01 门类/14 文物与非遗协同保护/中国古代佛造像.md",
+    "01 门类/14 文物与非遗协同保护/万里同归——新时代文物追索返还成果展.md",
+    "01 门类/13 古籍与文献传承/国家珍贵古籍名录与全国古籍重点保护单位.md",
+    "01 门类/13 古籍与文献传承/国家古籍保护中心.md",
+    "01 门类/13 古籍与文献传承/古籍保护研究.md",
+    "01 门类/13 古籍与文献传承/全国联合发布古籍数字资源.md",
+    "01 门类/13 古籍与文献传承/中华古籍数字资源库.md",
+    "01 门类/13 古籍与文献传承/中华古籍善本国际联合书目系统.md",
+    "01 门类/13 古籍与文献传承/中华古籍保护计划.md",
+    "01 门类/13 古籍与文献传承/中华古籍书目数据库.md",
+    "99 资料存档/多民族交流/文献原文",
+    "99 资料存档",
+    "02 法律法规",
+    "01 门类/16 国际交流与UNESCO名录",
+    "01 门类/15 非遗传承与学科建设",
+    "01 门类/14 文物与非遗协同保护",
+    "01 门类/13 古籍与文献传承",
+    "01 门类/12 文化生态保护区",
+    "01 门类/10 民俗",
+    "01 门类/11 中餐与饮食文化",
+    "未命名 1.canvas",
+    "未命名.canvas"
+  ]
+}

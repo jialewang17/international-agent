@@ -20,6 +20,7 @@ import logging
 import os
 import re
 import sys
+import time
 from dataclasses import asdict
 from hashlib import sha256
 from threading import RLock, Lock
@@ -33,6 +34,14 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
+
+# 直接启动 uvicorn 时也要读取项目根目录 .env（含 Neo4j 连接配置）
+try:
+    from dotenv import load_dotenv as _load_dotenv
+
+    _load_dotenv(Path(__file__).resolve().parent.parent / ".env", override=False)
+except Exception:  # noqa: BLE001 - 无 .env 或 dotenv 不可用时按环境变量运行
+    pass
 from pydantic import BaseModel, ConfigDict
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1414,72 +1423,74 @@ class CoverageInspectRequest(BaseModel):
     expected_content_sha256: str = ""
 
 
+# 最新版 Obsidian 非遗图谱只读浏览结果缓存（AuraDB 拉取 1000 条较慢，避免前端重复等待）
+_KG_OVERVIEW_CACHE = {}
+_KG_OVERVIEW_CACHE_TTL = 300.0
+
+
 @app.get("/api/kg/status")
 def kg_status_endpoint(probe: bool = False):
     """Neo4j 图谱连接状态（无副作用；probe=True 时做真实连接验证）。"""
     from api.neo4j_client import kg_status as _kg_status
 
-    return _kg_status(probe=probe)
+    status = _kg_status(probe=probe)
+    if status.get("connected"):
+        status["backend"] = "ich_obsidian"
+    return status
 
 
 @app.get("/api/kg/all")
 def kg_all(limit: int = 500):
-    """全量只读浏览：案例图谱全部 Claim 证据链 + label 统计（2026-12-29）。"""
-    from api.kg_overview import MAX_LIMIT, retrieve_graph_overview
+    """全量只读浏览：最新版 Obsidian 非遗图谱全部 Claim 证据链 + label 统计。"""
+    from api.kg_ich_adapter import (
+        MAX_LIMIT as ICH_MAX_LIMIT,
+        ich_records_to_api_rows,
+        retrieve_ich_overview,
+    )
     from api.neo4j_client import Neo4jConfigError, Neo4jConnectionError, is_configured
 
     if not is_configured():
         return {"ok": False, "reason": "Neo4j 未配置：请在 .env 配置 NEO4J_URI / NEO4J_PASSWORD。"}
-    if not 1 <= limit <= MAX_LIMIT:
-        raise HTTPException(status_code=400, detail=f"limit 必须在 1..{MAX_LIMIT}")
+    if not 1 <= limit <= ICH_MAX_LIMIT:
+        raise HTTPException(status_code=400, detail=f"limit 必须在 1..{ICH_MAX_LIMIT}")
     try:
-        from api.neo4j_client import get_driver
+        from api.neo4j_client import get_driver, read_settings
 
-        data = retrieve_graph_overview(get_driver(), limit=limit)
+        database = read_settings().database
+        cache_key = f"{database}:{limit}"
+        cached = _KG_OVERVIEW_CACHE.get(cache_key)
+        if cached and time.monotonic() - cached[0] < _KG_OVERVIEW_CACHE_TTL:
+            return cached[1]
+        data = retrieve_ich_overview(get_driver(), database=database, limit=limit)
+        result = {
+            "ok": True,
+            "stats": data["stats"],
+            "total": data["total"],
+            "records": ich_records_to_api_rows(data["records"]),
+        }
+        _KG_OVERVIEW_CACHE[cache_key] = (time.monotonic(), result)
+        if len(_KG_OVERVIEW_CACHE) > 8:
+            oldest = min(_KG_OVERVIEW_CACHE, key=lambda k: _KG_OVERVIEW_CACHE[k][0])
+            del _KG_OVERVIEW_CACHE[oldest]
+        return result
     except (Neo4jConfigError, Neo4jConnectionError) as exc:
         return {"ok": False, "reason": str(exc)}
     except Exception as exc:  # noqa: BLE001
         log_exception(logger, "GET /api/kg/all", exc)
         return {"ok": False, "reason": f"图谱检索异常：{exc.__class__.__name__}"}
-    return {
-        "ok": True,
-        "stats": data["stats"],
-        "total": data["total"],
-        "records": [
-            {
-                "claim_id": r["claim_id"],
-                "statement": r["statement"],
-                "excerpt": r["excerpt"],
-                "source_url": r["source_url"],
-                "source_title": r["source_title"],
-                "about_entity_id": r["about_entity_id"],
-            }
-            for r in data["records"]
-        ],
-    }
 
 
 @app.post("/api/kg/preview")
 def kg_preview(body: KgPreviewRequest):
     """只读预览图谱检索结果（不进入任何 Store，不产生 EvidencePack）。"""
-    from api.kg_suzhou_reader import (
-        KgReaderError,
-        is_suzhou_topic,
-        retrieve_graph_records,
-    )
+    from api.kg_ich_adapter import ich_records_to_api_rows, retrieve_ich_preview
     from api.neo4j_client import Neo4jConfigError, Neo4jConnectionError
 
     topic = (body.topic or "").strip()
     if not topic:
         raise HTTPException(status_code=400, detail="topic 不能为空")
-    if not is_suzhou_topic(topic):
-        return {
-            "ok": False,
-            "topic": topic,
-            "reason": "当前图谱仅覆盖苏绣主题（苏绣/苏州刺绣/suzhou embroidery）。",
-        }
     try:
-        from api.neo4j_client import get_driver, is_configured
+        from api.neo4j_client import get_driver, is_configured, read_settings
 
         if not is_configured():
             return {
@@ -1487,30 +1498,20 @@ def kg_preview(body: KgPreviewRequest):
                 "topic": topic,
                 "reason": "Neo4j 未配置：请在 .env 配置 NEO4J_URI / NEO4J_PASSWORD。",
             }
-        records = retrieve_graph_records(get_driver(), topic=topic)
+        records = retrieve_ich_preview(
+            get_driver(), topic=topic, database=read_settings().database
+        )
+        return {
+            "ok": True,
+            "topic": topic,
+            "count": len(records),
+            "records": ich_records_to_api_rows(records),
+        }
     except (Neo4jConfigError, Neo4jConnectionError) as exc:
         return {"ok": False, "topic": topic, "reason": str(exc)}
-    except KgReaderError as exc:
-        return {"ok": False, "topic": topic, "reason": f"图谱数据校验失败（fail-closed）：{exc}"}
     except Exception as exc:  # noqa: BLE001
         log_exception(logger, "POST /api/kg/preview", exc)
         return {"ok": False, "topic": topic, "reason": f"图谱检索异常：{exc.__class__.__name__}"}
-    return {
-        "ok": True,
-        "topic": topic,
-        "count": len(records),
-        "records": [
-            {
-                "claim_id": r["claim_id"],
-                "statement": r["statement"],
-                "excerpt": r["excerpt"],
-                "source_url": r["source_url"],
-                "source_title": r["source_title"],
-                "hop_count": r["hop_count"],
-            }
-            for r in records
-        ],
-    }
 
 
 @app.post("/api/workflow/{task_id}/supplement")

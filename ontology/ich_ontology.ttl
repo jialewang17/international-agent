@@ -1,0 +1,298 @@
+@prefix ich:   <https://ich-kb.local/ontology#> .
+@prefix rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl:   <http://www.w3.org/2002/07/owl#> .
+@prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos:  <http://www.w3.org/2004/02/skos/core#> .
+
+<https://ich-kb.local/ontology> a owl:Ontology ;
+  rdfs:label "中国非物质文化遗产事实本体"@zh ;
+  rdfs:comment "用途：非遗事实问答、证据溯源、多跳推理。实例全部来自 2026-12-29 重组版 Obsidian 非遗事实库；每条 SPO 断言均可回溯到原始笔记。"@zh ;
+  owl:versionInfo "1.0.0" .
+
+############################################################
+# 1. 类层次 (subClassOf)
+############################################################
+
+ich:IntangibleCulturalHeritage a owl:Class ;
+  rdfs:label "非物质文化遗产（总类）"@zh .
+
+ich:CulturalItem a owl:Class ;
+  rdfs:subClassOf ich:IntangibleCulturalHeritage ;
+  rdfs:label "可编目文化事项"@zh .
+
+ich:HeritageProject a owl:Class ;
+  rdfs:subClassOf ich:CulturalItem ;
+  rdfs:label "非遗项目"@zh ;
+  rdfs:comment "条目级非遗项目，含国家级名录项目与主体项目卡。"@zh .
+
+ich:NationalHeritageProject a owl:Class ;
+  rdfs:subClassOf ich:HeritageProject ;
+  rdfs:label "国家级非遗项目"@zh ;
+  rdfs:comment "具有官方项目编号（如 Ⅰ-137）、公布批次与申报地区的国家级代表性项目及其子项。"@zh .
+
+ich:Inheritor a owl:Class ;
+  rdfs:subClassOf ich:CulturalItem ;
+  rdfs:label "代表性传承人"@zh .
+
+ich:Region a owl:Class ;
+  rdfs:subClassOf ich:CulturalItem ;
+  rdfs:label "申报地区或单位（地点）"@zh .
+
+ich:Category a owl:Class ;
+  rdfs:subClassOf ich:CulturalItem ;
+  rdfs:label "门类"@zh ;
+  rdfs:comment "10 个官方门类 + 6 个专题扩展分类。"@zh .
+
+ich:Batch a owl:Class ;
+  rdfs:subClassOf ich:CulturalItem ;
+  rdfs:label "公布／认定批次"@zh .
+
+ich:LawOrPolicy a owl:Class ;
+  rdfs:subClassOf ich:CulturalItem ;
+  rdfs:label "法律法规与政策"@zh .
+
+ich:UnescoListing a owl:Class ;
+  rdfs:subClassOf ich:CulturalItem ;
+  rdfs:label "UNESCO 名录名册"@zh .
+
+ich:ProtectionUnit a owl:Class ;
+  rdfs:subClassOf ich:CulturalItem ;
+  rdfs:label "保护单位"@zh .
+
+ich:Source a owl:Class ;
+  rdfs:subClassOf ich:IntangibleCulturalHeritage ;
+  rdfs:label "权威资料源"@zh ;
+  rdfs:comment "官网、机构、书目等证据出处。"@zh .
+
+ich:TopicEntry a owl:Class ;
+  rdfs:subClassOf ich:CulturalItem ;
+  rdfs:label "专题条目"@zh .
+
+ich:PortalItem a owl:Class ;
+  rdfs:subClassOf ich:CulturalItem ;
+  rdfs:label "官网资料事项"@zh .
+
+ich:ExtensionItem a owl:Class ;
+  rdfs:subClassOf ich:CulturalItem ;
+  rdfs:label "专题扩展事项"@zh .
+
+ich:EvidenceNote a owl:Class ;
+  rdfs:label "证据笔记（Obsidian 原文）"@zh ;
+  rdfs:comment "对应 Obsidian 库中一篇 .md，保存逐字原文 raw / fm_raw / content，作为全部语义断言的证据锚点。"@zh .
+
+############################################################
+# 2. 对象属性 (domain / range / inverseOf / transitive)
+############################################################
+
+ich:belongsToCategory a owl:ObjectProperty ;
+  rdfs:label "属于门类"@zh ;
+  rdfs:domain ich:HeritageProject ;
+  rdfs:range ich:Category ;
+  owl:inverseOf ich:containsProject .
+
+ich:containsProject a owl:ObjectProperty ;
+  rdfs:label "包含项目"@zh ;
+  rdfs:domain ich:Category ;
+  rdfs:range ich:HeritageProject .
+
+ich:declaredInBatch a owl:ObjectProperty ;
+  rdfs:label "公布于批次"@zh ;
+  rdfs:domain ich:HeritageProject ;
+  rdfs:range ich:Batch ;
+  owl:inverseOf ich:includesProject .
+
+ich:includesProject a owl:ObjectProperty ;
+  rdfs:label "批次包含项目"@zh ;
+  rdfs:domain ich:Batch ;
+  rdfs:range ich:HeritageProject .
+
+ich:declaredByRegion a owl:ObjectProperty ;
+  rdfs:label "申报地区为"@zh ;
+  rdfs:domain ich:HeritageProject ;
+  rdfs:range ich:Region ;
+  owl:inverseOf ich:declaresProject .
+
+ich:declaresProject a owl:ObjectProperty ;
+  rdfs:label "申报了项目"@zh ;
+  rdfs:domain ich:Region ;
+  rdfs:range ich:HeritageProject .
+
+ich:protectedByUnit a owl:ObjectProperty ;
+  rdfs:label "保护单位为"@zh ;
+  rdfs:domain ich:HeritageProject ;
+  rdfs:range ich:ProtectionUnit ;
+  owl:inverseOf ich:protectsProject .
+
+ich:protectsProject a owl:ObjectProperty ;
+  rdfs:label "保护项目"@zh ;
+  rdfs:domain ich:ProtectionUnit ;
+  rdfs:range ich:HeritageProject .
+
+ich:hasInheritor a owl:ObjectProperty ;
+  rdfs:label "代表性传承人为"@zh ;
+  rdfs:domain ich:HeritageProject ;
+  rdfs:range ich:Inheritor ;
+  owl:inverseOf ich:inheritsProject .
+
+ich:inheritsProject a owl:ObjectProperty ;
+  rdfs:label "传承项目"@zh ;
+  rdfs:domain ich:Inheritor ;
+  rdfs:range ich:HeritageProject .
+
+ich:inheritorDeclaredByRegion a owl:ObjectProperty ;
+  rdfs:label "传承人申报地区为"@zh ;
+  rdfs:domain ich:Inheritor ;
+  rdfs:range ich:Region ;
+  owl:inverseOf ich:regionHasInheritor .
+
+ich:regionHasInheritor a owl:ObjectProperty ;
+  rdfs:label "地区有传承人"@zh ;
+  rdfs:domain ich:Region ;
+  rdfs:range ich:Inheritor .
+
+ich:inheritorRecognizedInBatch a owl:ObjectProperty ;
+  rdfs:label "传承人认定批次为"@zh ;
+  rdfs:domain ich:Inheritor ;
+  rdfs:range ich:Batch ;
+  owl:inverseOf ich:batchRecognizesInheritor .
+
+ich:batchRecognizesInheritor a owl:ObjectProperty ;
+  rdfs:label "批次认定传承人"@zh ;
+  rdfs:domain ich:Batch ;
+  rdfs:range ich:Inheritor .
+
+ich:listedInUnesco a owl:ObjectProperty ;
+  rdfs:label "列入UNESCO名录"@zh ;
+  rdfs:domain ich:HeritageProject ;
+  rdfs:range ich:UnescoListing ;
+  owl:inverseOf ich:unescoListsProject .
+
+ich:unescoListsProject a owl:ObjectProperty ;
+  rdfs:label "名录收录项目"@zh ;
+  rdfs:domain ich:UnescoListing ;
+  rdfs:range ich:HeritageProject .
+
+ich:appliesToCategory a owl:ObjectProperty ;
+  rdfs:label "适用门类"@zh ;
+  rdfs:domain ich:LawOrPolicy ;
+  rdfs:range ich:Category ;
+  owl:inverseOf ich:governedByPolicy .
+
+ich:governedByPolicy a owl:ObjectProperty ;
+  rdfs:label "受法规／政策支持"@zh ;
+  rdfs:domain ich:Category ;
+  rdfs:range ich:LawOrPolicy .
+
+ich:subitemOf a owl:ObjectProperty, owl:TransitiveProperty ;
+  rdfs:label "为…之子项"@zh ;
+  rdfs:domain ich:HeritageProject ;
+  rdfs:range ich:HeritageProject ;
+  owl:inverseOf ich:hasSubitem .
+
+ich:hasSubitem a owl:ObjectProperty ;
+  rdfs:label "包含子项"@zh ;
+  rdfs:domain ich:HeritageProject ;
+  rdfs:range ich:HeritageProject .
+
+ich:citesSource a owl:ObjectProperty ;
+  rdfs:label "引用资料源"@zh ;
+  rdfs:domain ich:EvidenceNote ;
+  rdfs:range ich:Source ;
+  owl:inverseOf ich:sourceOfNote .
+
+ich:sourceOfNote a owl:ObjectProperty ;
+  rdfs:label "为笔记的资料源"@zh ;
+  rdfs:domain ich:Source ;
+  rdfs:range ich:EvidenceNote .
+
+ich:documents a owl:ObjectProperty ;
+  rdfs:label "记载事项"@zh ;
+  rdfs:domain ich:EvidenceNote ;
+  rdfs:range ich:CulturalItem ;
+  owl:inverseOf ich:documentedIn .
+
+ich:documentedIn a owl:ObjectProperty ;
+  rdfs:label "记载于笔记"@zh ;
+  rdfs:domain ich:CulturalItem ;
+  rdfs:range ich:EvidenceNote .
+
+ich:relatedTo a owl:ObjectProperty, owl:SymmetricProperty ;
+  rdfs:label "双链相关"@zh ;
+  rdfs:domain ich:EvidenceNote ;
+  rdfs:range ich:EvidenceNote ;
+  rdfs:comment "Obsidian 双链保真映射，不推断语义事实。"@zh .
+
+# 面向非项目类文化事项（专题条目、门类总览、扩展事项等）的广义关联谓词：
+# 这些笔记的 frontmatter 同样列出地区、门类、批次、传承人等，但不构成「国家级项目」的项目级断言。
+ich:relatedCategory a owl:ObjectProperty ;
+  rdfs:label "关联门类"@zh ; rdfs:domain ich:CulturalItem ; rdfs:range ich:Category .
+ich:relatedBatch a owl:ObjectProperty ;
+  rdfs:label "关联批次"@zh ; rdfs:domain ich:CulturalItem ; rdfs:range ich:Batch .
+ich:relatedRegion a owl:ObjectProperty ;
+  rdfs:label "关联地区"@zh ; rdfs:domain ich:CulturalItem ; rdfs:range ich:Region .
+ich:relatedProtectionUnit a owl:ObjectProperty ;
+  rdfs:label "关联保护单位"@zh ; rdfs:domain ich:CulturalItem ; rdfs:range ich:ProtectionUnit .
+ich:relatedInheritor a owl:ObjectProperty ;
+  rdfs:label "关联传承人"@zh ; rdfs:domain ich:CulturalItem ; rdfs:range ich:Inheritor .
+ich:relatedUnescoListing a owl:ObjectProperty ;
+  rdfs:label "关联UNESCO名录"@zh ; rdfs:domain ich:CulturalItem ; rdfs:range ich:UnescoListing .
+
+############################################################
+# 3. 数据属性
+############################################################
+
+ich:name a owl:DatatypeProperty ;
+  rdfs:label "名称"@zh ; rdfs:domain ich:IntangibleCulturalHeritage ; rdfs:range xsd:string .
+ich:officialCode a owl:DatatypeProperty ;
+  rdfs:label "门类代码"@zh ; rdfs:domain ich:Category ; rdfs:range xsd:string .
+ich:officialNumber a owl:DatatypeProperty ;
+  rdfs:label "项目编号"@zh ; rdfs:domain ich:HeritageProject ; rdfs:range xsd:string .
+ich:level a owl:DatatypeProperty ;
+  rdfs:label "级别"@zh ; rdfs:domain ich:IntangibleCulturalHeritage ; rdfs:range xsd:string .
+ich:year a owl:DatatypeProperty ;
+  rdfs:label "年份"@zh ; rdfs:domain ich:IntangibleCulturalHeritage ; rdfs:range xsd:string .
+ich:gender a owl:DatatypeProperty ;
+  rdfs:label "性别"@zh ; rdfs:domain ich:Inheritor ; rdfs:range xsd:string .
+ich:ethnicity a owl:DatatypeProperty ;
+  rdfs:label "民族"@zh ; rdfs:domain ich:Inheritor ; rdfs:range xsd:string .
+ich:evidenceLevel a owl:DatatypeProperty ;
+  rdfs:label "证据等级"@zh ; rdfs:domain ich:EvidenceNote ; rdfs:range xsd:string .
+ich:factsAsOf a owl:DatatypeProperty ;
+  rdfs:label "事实截至日期"@zh ; rdfs:domain ich:EvidenceNote ; rdfs:range xsd:string .
+ich:officialUrl a owl:DatatypeProperty ;
+  rdfs:label "官网详情页"@zh ; rdfs:domain ich:IntangibleCulturalHeritage ; rdfs:range xsd:anyURI .
+ich:notePath a owl:DatatypeProperty ;
+  rdfs:label "笔记相对路径"@zh ; rdfs:domain ich:EvidenceNote ; rdfs:range xsd:string .
+ich:rawSha256 a owl:DatatypeProperty ;
+  rdfs:label "原文 SHA-256"@zh ; rdfs:domain ich:EvidenceNote ; rdfs:range xsd:string .
+ich:description a owl:DatatypeProperty ;
+  rdfs:label "简介"@zh ; rdfs:domain ich:CulturalItem ; rdfs:range xsd:string .
+ich:evidenceNotePath a owl:DatatypeProperty ;
+  rdfs:label "断言证据笔记路径"@zh ; rdfs:range xsd:string .
+
+############################################################
+# 4. OWL 逻辑约束 (someValuesFrom / allValuesFrom / 基数)
+############################################################
+
+ich:HeritageProject rdfs:subClassOf
+  [ a owl:Restriction ; owl:onProperty ich:belongsToCategory ; owl:someValuesFrom ich:Category ] ,
+  [ a owl:Restriction ; owl:onProperty ich:belongsToCategory ; owl:minCardinality 1 ] ,
+  [ a owl:Restriction ; owl:onProperty ich:documentedIn ; owl:someValuesFrom ich:EvidenceNote ] .
+
+ich:NationalHeritageProject rdfs:subClassOf
+  [ a owl:Restriction ; owl:onProperty ich:declaredInBatch ; owl:maxCardinality 1 ] ,
+  [ a owl:Restriction ; owl:onProperty ich:declaredInBatch ; owl:someValuesFrom ich:Batch ] ,
+  [ a owl:Restriction ; owl:onProperty ich:declaredByRegion ; owl:minCardinality 1 ] ,
+  [ a owl:Restriction ; owl:onProperty ich:officialNumber ; owl:cardinality 1 ] .
+
+ich:Inheritor rdfs:subClassOf
+  [ a owl:Restriction ; owl:onProperty ich:inheritsProject ; owl:minCardinality 1 ] ,
+  [ a owl:Restriction ; owl:onProperty ich:inheritorDeclaredByRegion ; owl:someValuesFrom ich:Region ] .
+
+ich:LawOrPolicy rdfs:subClassOf
+  [ a owl:Restriction ; owl:onProperty ich:appliesToCategory ; owl:minCardinality 1 ] .
+
+ich:EvidenceNote rdfs:subClassOf
+  [ a owl:Restriction ; owl:onProperty ich:notePath ; owl:cardinality 1 ] ,
+  [ a owl:Restriction ; owl:onProperty ich:rawSha256 ; owl:cardinality 1 ] .

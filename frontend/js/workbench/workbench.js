@@ -746,7 +746,7 @@
       return;
     }
     listBox.innerHTML = '<p class="wb-muted">正在加载知识图谱…</p>';
-    const res = await U.getJSON("/api/kg/all?limit=1000", { timeout: 30000 });
+    const res = await U.getJSON("/api/kg/all?limit=1000", { timeout: 60000 });
     kgCache = res && res.ok
       ? { ok: true, stats: res.stats || {}, records: res.records || [], total: res.total || 0 }
       : { ok: false, reason: (res && res.reason) || "图谱不可用" };

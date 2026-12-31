@@ -1,0 +1,50 @@
+{
+  "source_vault": "C:\\Users\\He\\CodeBuddy\\20260917103314\\非遗事实库",
+  "entities": 24030,
+  "entities_by_class": {
+    "EvidenceNote": 6090,
+    "HeritageProject": 5205,
+    "Source": 3781,
+    "Inheritor": 3642,
+    "NationalHeritageProject": 3353,
+    "ProtectionUnit": 2624,
+    "Region": 1867,
+    "TopicEntry": 470,
+    "CulturalItem": 132,
+    "PortalItem": 91,
+    "ExtensionItem": 43,
+    "UnescoListing": 28,
+    "Category": 26,
+    "LawOrPolicy": 22,
+    "Batch": 9
+  },
+  "facts": 145892,
+  "facts_by_predicate": {
+    "DOCUMENTS": 77596,
+    "CITES_SOURCE": 19747,
+    "DECLARED_BY_REGION": 11305,
+    "PROTECTED_BY_UNIT": 8018,
+    "HAS_INHERITOR": 7312,
+    "DECLARED_IN_BATCH": 6486,
+    "BELONGS_TO_CATEGORY": 5205,
+    "INHERITOR_DECLARED_BY_REGION": 3634,
+    "SUBITEM_OF": 3175,
+    "INHERITOR_RECOGNIZED_IN_BATCH": 2736,
+    "RELATED_REGION": 327,
+    "RELATED_CATEGORY": 147,
+    "APPLIES_TO_CATEGORY": 141,
+    "RELATED_UNESCO_LISTING": 31,
+    "LISTED_IN_UNESCO": 18,
+    "RELATED_INHERITOR": 14
+  },
+  "stats": {
+    "notes": 6090,
+    "typed_notes": 5991,
+    "policy_rows": 7868,
+    "inheritor_rows": 7304,
+    "subitem_rows": 8423,
+    "source_rows": 26312
+  },
+  "ttl_bytes": 22671809,
+  "elapsed_sec": 33.7
+}

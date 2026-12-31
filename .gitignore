@@ -149,3 +149,9 @@ chinastory_ai_handoff.zip
 obsidian-vault/.obsidian/workspace.json
 obsidian-vault/.obsidian/trust-author.json
 obsidian-vault/.trash/
+
+# 最新版 Obsidian 非遗事实库：全量原样同步（含 .archive 与本地编辑器状态）
+!obsidian-vault/.obsidian/workspace.json
+!obsidian-vault/.obsidian/trust-author.json
+!obsidian-vault/.trash/
+!obsidian-vault/.trash/**

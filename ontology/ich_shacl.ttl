@@ -1,0 +1,91 @@
+@prefix ich:  <https://ich-kb.local/ontology#> .
+@prefix ichs: <https://ich-kb.local/shapes#> .
+@prefix sh:   <http://www.w3.org/ns/shacl#> .
+@prefix xsd:  <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+ichs:HeritageProjectShape a sh:NodeShape ;
+  sh:targetClass ich:HeritageProject ;
+  sh:name "非遗项目约束"@zh ;
+  sh:property [
+    sh:path ich:name ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string
+  ] ;
+  sh:property [
+    sh:path ich:belongsToCategory ; sh:minCount 1 ; sh:class ich:Category
+  ] ;
+  sh:property [
+    sh:path ich:declaredInBatch ; sh:class ich:Batch
+  ] ;
+  sh:property [
+    sh:path ich:officialNumber ; sh:maxCount 1 ; sh:datatype xsd:string
+  ] ;
+  sh:property [
+    sh:path ich:documentedIn ; sh:minCount 1 ; sh:class ich:EvidenceNote
+  ] .
+
+ichs:NationalHeritageProjectShape a sh:NodeShape ;
+  sh:targetClass ich:NationalHeritageProject ;
+  sh:name "国家级非遗项目约束"@zh ;
+  sh:property [
+    sh:path ich:officialNumber ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string
+  ] ;
+  sh:property [
+    sh:path ich:declaredInBatch ; sh:minCount 1 ; sh:maxCount 1 ; sh:class ich:Batch
+  ] ;
+  sh:property [
+    sh:path ich:declaredByRegion ; sh:minCount 1 ; sh:class ich:Region
+  ] .
+
+ichs:InheritorShape a sh:NodeShape ;
+  sh:targetClass ich:Inheritor ;
+  sh:name "代表性传承人约束"@zh ;
+  sh:property [
+    sh:path ich:name ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string
+  ] ;
+  sh:property [
+    sh:path ich:inheritsProject ; sh:minCount 1 ; sh:class ich:HeritageProject
+  ] ;
+  sh:property [
+    sh:path ich:inheritorDeclaredByRegion ; sh:class ich:Region
+  ] ;
+  sh:property [
+    sh:path ich:inheritorRecognizedInBatch ; sh:class ich:Batch
+  ] ;
+  sh:property [
+    sh:path ich:gender ; sh:maxCount 1 ; sh:in ( "男" "女" )
+  ] ;
+  sh:property [
+    sh:path ich:ethnicity ; sh:maxCount 1 ; sh:datatype xsd:string
+  ] .
+
+ichs:LawOrPolicyShape a sh:NodeShape ;
+  sh:targetClass ich:LawOrPolicy ;
+  sh:name "法规政策约束"@zh ;
+  sh:property [
+    sh:path ich:name ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string
+  ] ;
+  sh:property [
+    sh:path ich:appliesToCategory ; sh:minCount 1 ; sh:class ich:Category
+  ] .
+
+ichs:EvidenceNoteShape a sh:NodeShape ;
+  sh:targetClass ich:EvidenceNote ;
+  sh:name "证据笔记约束"@zh ;
+  sh:property [
+    sh:path ich:notePath ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string
+  ] ;
+  sh:property [
+    sh:path ich:rawSha256 ; sh:minCount 1 ; sh:maxCount 1 ;
+    sh:datatype xsd:string ; sh:pattern "^[0-9a-f]{64}$"
+  ] ;
+  sh:property [
+    sh:path ich:documents ; sh:class ich:CulturalItem
+  ] .
+
+ichs:NamedEntityShape a sh:NodeShape ;
+  sh:targetClass ich:Category, ich:Batch, ich:Region, ich:ProtectionUnit,
+                  ich:UnescoListing, ich:Source ;
+  sh:name "命名实体通用约束"@zh ;
+  sh:property [
+    sh:path ich:name ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string
+  ] .
