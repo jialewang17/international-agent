@@ -1436,6 +1436,13 @@ def kg_status_endpoint(probe: bool = False):
     status = _kg_status(probe=probe)
     if status.get("connected"):
         status["backend"] = "ich_obsidian"
+        return status
+    from api import kg_shared_fallback as _shared
+
+    if _shared.is_enabled():
+        shared = _shared.shared_status(probe=probe)
+        if shared:
+            return shared
     return status
 
 
@@ -1449,10 +1456,21 @@ def kg_all(limit: int = 500):
     )
     from api.neo4j_client import Neo4jConfigError, Neo4jConnectionError, is_configured
 
-    if not is_configured():
-        return {"ok": False, "reason": "Neo4j 未配置：请在 .env 配置 NEO4J_URI / NEO4J_PASSWORD。"}
     if not 1 <= limit <= ICH_MAX_LIMIT:
         raise HTTPException(status_code=400, detail=f"limit 必须在 1..{ICH_MAX_LIMIT}")
+    if not is_configured():
+        from api import kg_shared_fallback as _shared
+
+        if _shared.is_enabled():
+            cache_key = f"shared:{limit}"
+            cached = _KG_OVERVIEW_CACHE.get(cache_key)
+            if cached and time.monotonic() - cached[0] < _KG_OVERVIEW_CACHE_TTL:
+                return cached[1]
+            shared = _shared.shared_all(limit)
+            if shared:
+                _KG_OVERVIEW_CACHE[cache_key] = (time.monotonic(), shared)
+                return shared
+        return {"ok": False, "reason": "Neo4j 未配置：请在 .env 配置 NEO4J_URI / NEO4J_PASSWORD。"}
     try:
         from api.neo4j_client import get_driver, read_settings
 
@@ -1493,6 +1511,12 @@ def kg_preview(body: KgPreviewRequest):
         from api.neo4j_client import get_driver, is_configured, read_settings
 
         if not is_configured():
+            from api import kg_shared_fallback as _shared
+
+            if _shared.is_enabled():
+                shared = _shared.shared_preview(topic)
+                if shared:
+                    return shared
             return {
                 "ok": False,
                 "topic": topic,
