@@ -126,16 +126,14 @@ def run_ground(
     else:
         gaps.append("本地知识库未命中与主题相关的类目")
 
-    # --- Stage 2b: Neo4j 苏绣图谱检索（KG-1B；只读，缺配置/失败时降级不阻断） ---
+    # --- Stage 2b: 非遗知识图谱检索（只读，缺配置/失败时降级不阻断） ---
     kg_records: List[dict] = []
     kg_rows: List[dict] = []
     kg_note = ""
-    if is_suzhou_topic(topic):
-        from api.neo4j_client import Neo4jConfigError, Neo4jConnectionError, is_configured
+    from api.neo4j_client import Neo4jConfigError, Neo4jConnectionError, is_configured
 
-        if not is_configured():
-            kg_note = "Neo4j 图谱未配置（缺 NEO4J_*），本轮仅使用本地检索。"
-        else:
+    if is_configured():
+        if is_suzhou_topic(topic):
             try:
                 from api.neo4j_client import get_driver
 
@@ -148,6 +146,21 @@ def run_ground(
             except Exception:  # noqa: BLE001
                 logger.exception("kg retrieval unexpected failure (topic=%r)", topic)
                 kg_note = "Neo4j 图谱检索异常，本轮不参与。"
+    else:
+        from api import kg_shared_fallback as _shared
+
+        if _shared.ground_enabled():
+            try:
+                kg_rows, _ = _shared.shared_graph_rows(topic)
+                kg_note = (
+                    f"非遗知识图谱命中 {len(kg_rows)} 条事实断言。"
+                    if kg_rows else "非遗知识图谱未命中该主题。"
+                )
+            except Exception:  # noqa: BLE001
+                logger.exception("shared kg retrieval failed (topic=%r)", topic)
+                kg_note = "非遗知识图谱检索异常，本轮不参与。"
+        else:
+            kg_note = "Neo4j 图谱未配置（缺 NEO4J_*），本轮仅使用本地检索。"
 
     # --- Stage 3: merge (order preserved, source_type preserved) ---
     try:

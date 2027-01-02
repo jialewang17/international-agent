@@ -162,8 +162,19 @@
     }
   }
 
+  function renderProgress(stage) {
+    const order = { DEFINE: 1, GROUND: 2, PLAN: 3, CREATE: 4, REVISE_AUDIT: 4, APPROVE: 4 };
+    const cur = order[stage] || 1;
+    $$(".wb-progress-step").forEach(function (el) {
+      const p = Number(el.getAttribute("data-p"));
+      el.classList.toggle("is-active", p === cur);
+      el.classList.toggle("is-done", p < cur);
+    });
+  }
+
   function setView(stage) {
     APP.ui.stage = stage;
+    renderProgress(stage);
     $$(".wb-stage-item").forEach(function (b) {
       const on = b.getAttribute("data-stage") === stage;
       b.classList.toggle("is-active", on);
@@ -2202,5 +2213,7 @@
   }
 
   global.WB.app = APP;
+  global.WB.showNav = showNav;
+  global.WB.getActiveTaskId = function () { return APP.live.taskId || ""; };
   document.addEventListener("DOMContentLoaded", boot);
 })(window);

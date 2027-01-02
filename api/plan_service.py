@@ -185,21 +185,12 @@ def _plan_prompt(brief: str, menu: List[Dict[str, str]], revision: Optional[Dict
 # --------------------------------------------------------------------------- #
 
 def _extract_json(raw: str) -> Dict[str, Any]:
-    text = (raw or "").strip()
-    if text.startswith("```"):
-        text = text.strip("`")
-        if text.startswith("json"):
-            text = text[4:]
-        text = text.strip()
+    from api.model_output import extract_json_object
+
     try:
-        payload = json.loads(text)
-    except json.JSONDecodeError as exc:
-        raise PlanServiceError(
-            "MODEL_OUTPUT_INVALID", f"模型输出不是合法 JSON：{exc}"
-        ) from exc
-    if not isinstance(payload, dict):
-        raise PlanServiceError("MODEL_OUTPUT_INVALID", "模型输出不是 JSON 对象")
-    return payload
+        return extract_json_object(raw)
+    except ValueError as exc:
+        raise PlanServiceError("MODEL_OUTPUT_INVALID", str(exc)) from exc
 
 
 def _clean_str(value: Any, *, required: bool = False, field: str = "") -> str:

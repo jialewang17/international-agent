@@ -67,6 +67,9 @@ def main(argv: list[str] | None = None) -> int:
     os.environ["GATE_B_ENABLE_LIVE"] = "0"
     os.environ["EVALUATION_ENABLE_LIVE"] = "0"
     os.environ["REVISION_ENABLE_LIVE"] = "0"
+    # 共享图谱只读回退默认开启（服务运行态），离线回归必须关闭以保持确定性。
+    os.environ["KG_SHARED_FALLBACK"] = "0"
+    os.environ["KG_SHARED_GROUND"] = "0"
 
     os.chdir(ROOT)
     if str(ROOT) not in sys.path:

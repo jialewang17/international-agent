@@ -12,6 +12,7 @@ from model.factory import get_text_generation_model
 from tools.kb_local import build_persona, resolve_platform, retrieve_statements
 from utils.path import get_prompt_dir
 from utils.skill_registry import format_skills_by_ids
+from api.model_output import strip_reasoning
 
 VALID_CATEGORIES = {
     "celebrity", "governance", "genocide", "forced labor", "concentration camp",
@@ -24,7 +25,7 @@ def _llm_text(prompt: str) -> str:
     raw = getattr(result, "content", "") or ""
     if isinstance(raw, list):
         raw = "".join(x.get("text", "") if isinstance(x, dict) else str(x) for x in raw)
-    return str(raw).strip()
+    return strip_reasoning(str(raw))
 
 def _parse_topics(raw: str) -> List[Dict[str, str]]:
     topics: List[Dict[str, str]] = []

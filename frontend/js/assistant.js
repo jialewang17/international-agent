@@ -1,360 +1,314 @@
-/* ChinaStory 小助手 v2：流程引导 / 评论回复 / 知识图谱全量浏览
-   全部走正式只读 API；KG 面板加载图谱全部 Claim 证据链（/api/kg/all）。 */
+/* ChinaStory 智能助手 v3：任务引导 / 图谱问答 / 评论回应 / 证据速查
+   全部走正式只读 API 与既有评论回复链路；绝不编造事实或证据。 */
 (() => {
   "use strict";
 
   const root = document.createElement("div");
   root.className = "cs-assistant-root";
   root.innerHTML = `
-    <button type="button" class="cs-assistant-fab" id="csFab" aria-label="打开小助手" aria-expanded="false">
-      <svg viewBox="0 0 64 64" aria-hidden="true">
-        <defs>
-          <linearGradient id="csVisor" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stop-color="#25f0e6"/>
-            <stop offset="1" stop-color="#0e7c86"/>
-          </linearGradient>
-        </defs>
-        <path d="M14 22 L10 8 L24 15 Z" fill="#dfe9e8"/>
-        <path d="M50 22 L54 8 L40 15 Z" fill="#dfe9e8"/>
-        <rect x="10" y="14" width="44" height="36" rx="14" fill="#f2f7f6" stroke="#c5d6d4"/>
-        <rect x="16" y="24" width="32" height="13" rx="6.5" fill="url(#csVisor)"/>
-        <rect x="20" y="28" width="10" height="5" rx="2.5" fill="#eafffd" opacity="0.85"/>
-        <circle cx="32" cy="55" r="7" fill="#e7efee"/>
-        <rect x="26" y="53" width="12" height="4" rx="2" fill="#0e7c86"/>
+    <div class="cs-fab-hint" id="csFabHint">智能助手 · 点我</div>
+    <button type="button" class="cs-assistant-fab" id="csFab" aria-label="打开智能助手" aria-expanded="false">
+      <span class="cs-fab-ring"></span>
+      <svg viewBox="0 0 48 48" aria-hidden="true">
+        <defs><linearGradient id="csG" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#3FD8C6"/><stop offset="1" stop-color="#C39A5A"/>
+        </linearGradient></defs>
+        <path d="M24 7 L29 17 L40 19 L32 27 L34 39 L24 33 L14 39 L16 27 L8 19 L19 17 Z"
+              fill="none" stroke="url(#csG)" stroke-width="2.4" stroke-linejoin="round"/>
+        <circle cx="24" cy="24" r="3.4" fill="#EAFBF8"/>
       </svg>
+      <span class="cs-fab-dot"></span>
     </button>
-    <div class="cs-assistant-panel" id="csPanel" role="dialog" aria-label="小助手" hidden>
+
+    <div class="cs-assistant-panel" id="csPanel" role="dialog" aria-label="智能助手" hidden>
       <div class="cs-assistant-head">
-        <svg viewBox="0 0 64 64" aria-hidden="true">
-          <path d="M14 22 L10 8 L24 15 Z" fill="#9fc6c3"/>
-          <path d="M50 22 L54 8 L40 15 Z" fill="#9fc6c3"/>
-          <rect x="10" y="14" width="44" height="36" rx="14" fill="#1d4a4e"/>
-          <rect x="16" y="24" width="32" height="13" rx="6.5" fill="#2fd1c5"/>
-        </svg>
-        <div>
-          <div class="cs-assistant-title">ChinaStory 小助手</div>
-          <div class="cs-assistant-sub">流程引导 · 评论回复 · 知识图谱</div>
+        <div class="cs-head-logo" aria-hidden="true">故</div>
+        <div class="cs-head-text">
+          <div class="cs-assistant-title">ChinaStory 智能助手</div>
+          <div class="cs-assistant-sub"><span class="cs-dot" id="csKgDot"></span><span id="csKgLabel">正在检查图谱…</span></div>
         </div>
-        <button type="button" class="cs-assistant-close" id="csClose" aria-label="关闭小助手">✕</button>
+        <button type="button" class="cs-assistant-close" id="csClose" aria-label="关闭助手">✕</button>
       </div>
+
       <div class="cs-assistant-tabs" role="tablist">
-        <button type="button" class="cs-assistant-tab" role="tab" data-tab="help" aria-selected="true">怎么用</button>
-        <button type="button" class="cs-assistant-tab" role="tab" data-tab="reply" aria-selected="false">评论回复</button>
-        <button type="button" class="cs-assistant-tab" role="tab" data-tab="kg" aria-selected="false">知识图谱</button>
+        <button type="button" class="cs-assistant-tab" role="tab" data-tab="guide" aria-selected="true">引导</button>
+        <button type="button" class="cs-assistant-tab" role="tab" data-tab="ask" aria-selected="false">图谱问答</button>
+        <button type="button" class="cs-assistant-tab" role="tab" data-tab="reply" aria-selected="false">评论回应</button>
+        <button type="button" class="cs-assistant-tab" role="tab" data-tab="evidence" aria-selected="false">证据速查</button>
       </div>
+
       <div class="cs-assistant-body">
-        <section data-pane="help">
-          <div class="cs-help-block">
-            <div class="cs-help-title">六阶段怎么走？</div>
-            <ul class="cs-help-stage">
-              <li><span class="idx">1</span><span><b>Define 定义任务</b>：写下主题和你手里的材料，点「开始检索」。</span></li>
-              <li><span class="idx">2</span><span><b>Ground 知识准备</b>：系统自动检索最新版非遗知识库 + Neo4j 非遗知识图谱，产出证据包。</span></li>
-              <li><span class="idx">3</span><span><b>Plan 故事方案</b>：模型给候选方向，证据不足的方向直接被 Gate A 排除；你选定并确认。</span></li>
-              <li><span class="idx">4</span><span><b>Create 正式生成</b>：按确认的方案生成 master（中文）+ target（外文）双版本。</span></li>
-              <li><span class="idx">5</span><span><b>Revise & Audit 事实核验</b>：逐句 Claim 对照证据，通过才建事实锁。</span></li>
-              <li><span class="idx">6</span><span><b>Approve 最终审核</b>：Gate C 人工批准，模型不能自批。</span></li>
-            </ul>
+        <section data-section="guide">
+          <div class="cs-guide-hero">
+            <div class="cs-guide-kicker" id="csStageKicker">当前阶段 · Define</div>
+            <h3 id="csGuideTitle">先定一个中国故事主题</h3>
+            <p id="csGuideDesc">输入主题，系统会先从知识库与图谱检索可核验证据，再给出可选方向。</p>
           </div>
-          <div class="cs-help-block">
-            <div class="cs-help-title">为什么会被「阻断」？</div>
-            <div class="cs-help-facts">三道事实安全线：<b>Gate A</b> 生成前限制方向 → <b>Part 1</b> 生成后逐句核验 → <b>Fact Lock</b> 修订中保护已核验事实。被阻断 = 证据不足，系统宁可不出稿也不编造——这是保护，不是故障。</div>
+          <div class="cs-guide-actions" id="csGuideActions"></div>
+          <div class="cs-block-title">快捷入口</div>
+          <div class="cs-shortcuts">
+            <button type="button" class="cs-chip-btn" data-nav="studio">回到创作台</button>
+            <button type="button" class="cs-chip-btn" data-nav="evidence">故事证据</button>
+            <button type="button" class="cs-chip-btn" data-nav="kg">知识图谱全貌</button>
+            <button type="button" class="cs-chip-btn" data-tab-go="ask">查图谱事实</button>
+            <button type="button" class="cs-chip-btn" data-tab-go="reply">写评论回应</button>
           </div>
-          <div class="cs-help-block">
-            <div class="cs-help-title">常见问题</div>
-            <div class="cs-faq-item"><b>生成失败 / 超时？</b>点左侧「刷新」重建会话；模型输出质量波动会偶发 JSON 解析失败，重试即可。</div>
-            <div class="cs-faq-item"><b>修订被拒绝？</b>Part 1 未通过（BLOCKED）的内容不能作为修订输入——先回上一步补证据。</div>
-            <div class="cs-faq-item"><b>评论怎么回复？</b>切到「评论回复」页签，贴上评论一键生成多语种回复。</div>
-          </div>
-          <div class="cs-kg-line">
-            <span class="cs-dot" id="csKgDot"></span>
-            <span id="csKgText">正在检查知识图谱连接…</span>
-            <button type="button" class="cs-btn cs-btn-ghost" id="csKgRetry" style="margin-left:auto;padding:4px 10px;font-size:12px;">重检</button>
+          <div class="cs-block-title">常见问题</div>
+          <div class="cs-faq">
+            <details><summary>为什么主题要先检索证据？</summary><p>项目规范要求每个事实主张都能对应可核验来源，检索不足时不会硬编，避免生成无据内容。</p></details>
+            <details><summary>目标受众必须填吗？</summary><p>选填。必填只有内容形式、目标语言和传播平台；留空时系统会按主题与平台自动适配表达。</p></details>
+            <details><summary>为什么方向生成需要一些时间？</summary><p>系统会同时生成多个叙事方向并对每个方向做证据充分性检查（Gate A），通常 30–90 秒；完成后可直接在创作台选择。</p></details>
           </div>
         </section>
-        <section data-pane="reply" hidden>
+
+        <section data-section="ask" hidden>
+          <p class="cs-section-lede">输入关键词，直接检索非遗图谱中的真实事实与原文证据。</p>
+          <div class="cs-search-row">
+            <input type="text" id="csAskInput" placeholder="例如：苏绣、传承人、民间文学" />
+            <button type="button" class="cs-btn" id="csAskBtn">检索</button>
+          </div>
+          <div class="cs-quick-topics">
+            <button type="button" class="cs-chip-btn" data-ask="苏绣">苏绣</button>
+            <button type="button" class="cs-chip-btn" data-ask="传承人">传承人</button>
+            <button type="button" class="cs-chip-btn" data-ask="国家级">国家级非遗</button>
+            <button type="button" class="cs-chip-btn" data-ask="民间文学">民间文学</button>
+          </div>
+          <div id="csAskResult" class="cs-result"></div>
+        </section>
+
+        <section data-section="reply" hidden>
+          <p class="cs-section-lede">基于 ABSA 主题识别 + 外交部表态证据库，生成可追溯的评论回应。</p>
           <div class="cs-field">
-            <label for="csReplyComment">网友评论（必填）</label>
-            <textarea id="csReplyComment" rows="3" placeholder="粘贴要回复的评论，例如：中国刺绣不就是机器绣的花纹吗？"></textarea>
+            <label for="csReplyComment">海外评论原文（必填）</label>
+            <textarea id="csReplyComment" rows="3" placeholder="粘贴需要回应的评论…"></textarea>
           </div>
           <div class="cs-field-row">
-            <div class="cs-field">
-              <label for="csReplyLang">回复语言</label>
-              <select id="csReplyLang">
-                <option value="English" selected>English</option>
-                <option value="Japanese">日本語</option>
-                <option value="Korean">한국어</option>
-                <option value="French">Français</option>
-                <option value="German">Deutsch</option>
-                <option value="中文">中文</option>
-              </select>
-            </div>
-            <div class="cs-field">
-              <label for="csReplyTone">语气</label>
-              <select id="csReplyTone">
-                <option value="serious" selected>认真专业</option>
-                <option value="friendly">亲切友好</option>
-                <option value="humorous">轻松幽默</option>
-              </select>
-            </div>
-            <div class="cs-field">
-              <label for="csReplyPlatform">平台</label>
-              <select id="csReplyPlatform">
-                <option value="twitter" selected>X / Twitter</option>
-                <option value="instagram">Instagram</option>
-                <option value="youtube">YouTube</option>
-                <option value="tiktok">TikTok</option>
-              </select>
-            </div>
+            <div class="cs-field"><label for="csReplyLang">回复语言</label>
+              <select id="csReplyLang"><option value="English">English</option><option value="中文">中文</option>
+                <option value="Japanese">日本語</option><option value="Korean">한국어</option>
+                <option value="French">Français</option><option value="German">Deutsch</option></select></div>
+            <div class="cs-field"><label for="csReplyPlatform">平台</label>
+              <select id="csReplyPlatform"><option value="twitter">X / Twitter</option><option value="instagram">Instagram</option>
+                <option value="youtube">YouTube</option><option value="tiktok">TikTok</option></select></div>
           </div>
-          <div class="cs-field">
-            <label for="csReplyPost">原贴文内容（选填，提供上下文更准）</label>
-            <textarea id="csReplyPost" rows="2" placeholder="贴文正文或链接摘录"></textarea>
+          <div class="cs-field-row">
+            <div class="cs-field"><label for="csReplyTone">语气</label>
+              <select id="csReplyTone"><option value="serious">认真专业</option><option value="friendly">亲切友好</option><option value="humorous">轻松幽默</option></select></div>
+            <div class="cs-field"><label for="csReplyPost">原贴文（选填）</label>
+              <input id="csReplyPost" type="text" placeholder="提供上下文更准" /></div>
           </div>
-          <button type="button" class="cs-btn" id="csReplyBtn">生成回复</button>
-          <div id="csReplyMsg"></div>
-          <div class="cs-reply-out" id="csReplyOut" hidden></div>
+          <div class="cs-actions"><button type="button" class="cs-btn" id="csReplyBtn">生成回应</button></div>
+          <div id="csReplyResult" class="cs-result"></div>
         </section>
-        <section data-pane="kg" hidden>
-          <div class="cs-field">
-            <label for="csKgFilter">在结果中搜索（可选）</label>
-            <input id="csKgFilter" type="text" placeholder="例如：双面绣 / 针法 / 2006" />
+
+        <section data-section="evidence" hidden>
+          <p class="cs-section-lede">当前故事用到的可核验证据，可快速筛选定位。</p>
+          <div class="cs-search-row">
+            <input type="text" id="csEvFilter" placeholder="在当前故事证据中筛选…" />
+            <button type="button" class="cs-btn cs-btn-ghost" id="csEvRefresh">刷新</button>
           </div>
-          <div class="cs-kg-actions">
-            <button type="button" class="cs-btn" id="csKgBtn">加载全部图谱</button>
-            <span id="csKgMeta" class="cs-kg-meta"></span>
-          </div>
-          <div id="csKgMsg"></div>
-          <div class="cs-kg-stats" id="csKgStats" hidden></div>
-          <div id="csKgResults" class="cs-kg-list"></div>
+          <div id="csEvResult" class="cs-result"></div>
         </section>
       </div>
-    </div>
-  `;
+    </div>`;
   document.body.appendChild(root);
 
-  const $ = (id) => document.getElementById(id);
-  const panel = $("csPanel");
-  const fab = $("csFab");
-  let kgLoaded = false;
+  const $ = (sel) => root.querySelector(String(sel).startsWith("#") ? sel : "#" + sel);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const safeUrl = (u) => { try { const x = new URL(String(u)); return /^https?:$/.test(x.protocol) ? x.href : ""; } catch (_) { return ""; } };
+  const host = (u) => { try { return new URL(u).hostname; } catch (_) { return String(u || ""); } };
+
+  let taskEvidence = [];
+  let taskSources = {};
 
   function setOpen(open) {
-    panel.hidden = !open;
-    fab.setAttribute("aria-expanded", String(open));
-    fab.setAttribute("aria-label", open ? "关闭小助手" : "打开小助手");
-    if (open) {
-      checkKg();
-      if (!kgLoaded) loadKgAll();
-    }
+    $("#csPanel").hidden = !open;
+    $("#csFab").setAttribute("aria-expanded", open ? "true" : "false");
+    $("#csFab").setAttribute("aria-label", open ? "关闭智能助手" : "打开智能助手");
+    $("#csFabHint").classList.toggle("is-hidden", open);
+    if (open) { checkKg(); renderGuide(); }
   }
-  fab.addEventListener("click", () => setOpen(panel.hidden));
-  $("csClose").addEventListener("click", () => setOpen(false));
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !panel.hidden) setOpen(false);
-  });
-
-  // 页签
-  for (const tab of root.querySelectorAll(".cs-assistant-tab")) {
-    tab.addEventListener("click", () => {
-      for (const t of root.querySelectorAll(".cs-assistant-tab")) {
-        t.setAttribute("aria-selected", String(t === tab));
-      }
-      for (const pane of root.querySelectorAll("[data-pane]")) {
-        pane.hidden = pane.dataset.pane !== tab.dataset.tab;
-      }
-      if (tab.dataset.tab === "kg" && !kgLoaded) loadKgAll();
-    });
+  function setTab(name) {
+    root.querySelectorAll(".cs-assistant-tab").forEach((b) =>
+      b.setAttribute("aria-selected", b.getAttribute("data-tab") === name ? "true" : "false"));
+    root.querySelectorAll("[data-section]").forEach((s) => { s.hidden = s.getAttribute("data-section") !== name; });
+    if (name === "evidence") loadEvidence();
+    if (name === "guide") renderGuide();
+  }
+  async function getJSON(url, opts) {
+    const res = await fetch(url, Object.assign({ headers: { "Accept": "application/json" } }, opts || {}));
+    return await res.json().catch(() => ({}));
+  }
+  async function postJSON(url, body) {
+    return await getJSON(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   }
 
-  function msg(id, text, kind) {
-    const box = $(id);
-    box.innerHTML = "";
-    if (!text) return;
-    const div = document.createElement("div");
-    div.className = "cs-msg " + (kind || "info");
-    div.textContent = text;
-    box.appendChild(div);
-  }
-
-  async function post(url, body) {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const d = data.detail;
-      throw new Error(typeof d === "string" ? d : d?.reason || d?.message || `请求失败（${res.status}）`);
-    }
-    return data;
-  }
-
-  // --- 图谱连接状态 ---
   async function checkKg() {
-    const dot = $("csKgDot");
-    const text = $("csKgText");
-    dot.className = "cs-dot";
-    text.textContent = "正在检查知识图谱连接…";
     try {
-      const res = await fetch("/api/kg/status?probe=true");
-      const s = await res.json();
-      if (s.configured && s.connected) {
-        dot.className = "cs-dot ok";
-        text.textContent = `知识图谱已连接（${s.uri_host}）`;
-      } else if (s.configured) {
-        dot.className = "cs-dot warn";
-        text.textContent = "知识图谱已配置但连接失败：" + (s.reason || "未知原因");
-      } else {
-        dot.className = "cs-dot off";
-        text.textContent = "知识图谱未配置（缺 NEO4J_URI / NEO4J_PASSWORD）";
-      }
-    } catch {
-      dot.className = "cs-dot off";
-      text.textContent = "API 不可达";
+      const d = await getJSON("/api/kg/status?probe=true");
+      const ok = Boolean(d && d.connected);
+      $("#csKgDot").className = "cs-dot " + (ok ? "ok" : "warn");
+      $("#csKgLabel").textContent = ok
+        ? "图谱已连接 · " + (d.backend === "ich_obsidian" ? "非遗事实库" : "Neo4j")
+        : "图谱暂不可用";
+    } catch (_) {
+      $("#csKgDot").className = "cs-dot warn";
+      $("#csKgLabel").textContent = "图谱连接检查失败";
     }
   }
-  $("csKgRetry").addEventListener("click", checkKg);
 
-  // --- 评论回复 ---
-  $("csReplyBtn").addEventListener("click", async () => {
-    const btn = $("csReplyBtn");
-    const comment = $("csReplyComment").value.trim();
-    if (!comment) { msg("csReplyMsg", "先粘贴要回复的评论。", "err"); return; }
-    btn.disabled = true;
-    msg("csReplyMsg", "正在生成回复…", "info");
+  function renderGuide() {
+    const stage = (window.WB && window.WB.app && window.WB.app.ui && window.WB.app.ui.stage) || "DEFINE";
+    const map = {
+      DEFINE: ["先定一个中国故事主题", "输入主题后，系统会从知识库与图谱检索可核验证据；也可附上你手头的材料。"],
+      GROUND: ["证据已整理，准备选方向", "确认证据摘要与来源后进入 Plan，系统会给出有依据的叙事方向。"],
+      PLAN: ["选一个你认可的叙事方向", "确认内容形式、目标语言与传播平台（受众选填），再生成成稿。"],
+      CREATE: ["成稿生成中 / 已生成", "成稿会保留来源与证据链，可继续做事实核查与修改。"],
+      REVISE_AUDIT: ["核查事实并按需优化", "逐句对照证据，确认无误后进入最终审核。"],
+      APPROVE: ["最后一步：人工批准", "确认内容与来源无误后批准，完成闭环。"],
+    };
+    const [title, desc] = map[stage] || map.DEFINE;
+    $("#csStageKicker").textContent = "当前阶段 · " + stage;
+    $("#csGuideTitle").textContent = title;
+    $("#csGuideDesc").textContent = desc;
+    const actions = [];
+    if (stage === "DEFINE") actions.push('<button type="button" class="cs-btn" data-act="focus-topic">去填写主题</button>');
+    if (stage === "PLAN") actions.push('<button type="button" class="cs-btn" data-nav="studio">去选方向</button>');
+    actions.push('<button type="button" class="cs-btn cs-btn-ghost" data-nav="kg">看看知识图谱</button>');
+    $("#csGuideActions").innerHTML = actions.join("");
+  }
+
+  async function askGraph(topic) {
+    const q = String(topic || "").trim();
+    if (!q) return;
+    $("#csAskInput").value = q;
+    const box = $("#csAskResult");
+    box.innerHTML = '<div class="cs-loading">正在检索图谱证据…</div>';
+    try {
+      const d = await postJSON("/api/kg/preview", { topic: q });
+      if (!d || !d.ok) { box.innerHTML = '<div class="cs-msg err">' + esc((d && d.reason) || "图谱检索失败") + "</div>"; return; }
+      const recs = d.records || [];
+      if (!recs.length) { box.innerHTML = '<div class="cs-empty">图谱中没有与「' + esc(q) + '」直接相关的事实，换个关键词试试。</div>'; return; }
+      box.innerHTML =
+        '<div class="cs-meta-line">命中 ' + recs.length + ' 条可溯源事实' +
+        '<button type="button" class="cs-link-btn" data-nav="kg">打开全图 →</button></div>' +
+        '<div class="cs-card-list">' + recs.slice(0, 30).map((r) => {
+          const url = safeUrl(r.source_url);
+          return '<article class="cs-fact-card">' +
+            '<div class="cs-fact-title">' + esc(r.statement) + "</div>" +
+            (r.excerpt ? '<div class="cs-fact-excerpt">' + esc(r.excerpt).slice(0, 180) + "</div>" : "") +
+            '<div class="cs-fact-foot">' +
+            (url ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(r.source_title || host(url)) + " ↗</a>" : esc(r.source_title || "图谱证据")) +
+            "</div></article>";
+        }).join("") + "</div>";
+    } catch (_) {
+      box.innerHTML = '<div class="cs-msg err">检索失败，请稍后重试。</div>';
+    }
+  }
+
+  async function loadEvidence() {
+    const box = $("#csEvResult");
+    const tid = window.WB && typeof window.WB.getActiveTaskId === "function" ? window.WB.getActiveTaskId() : "";
+    if (!tid) { taskEvidence = []; box.innerHTML = '<div class="cs-empty">还没有进行中的任务。先在创作台创建一个主题吧。</div>'; return; }
+    box.innerHTML = '<div class="cs-loading">正在读取当前故事证据…</div>';
+    try {
+      const res = await getJSON("/api/story-tasks/" + encodeURIComponent(tid));
+      const data = res && res.data !== undefined ? res.data : res;
+      const ground = (data && data.ground) || {};
+      taskEvidence = ground.evidence_items || (data && data.evidence_index) || [];
+      taskSources = {};
+      (ground.sources || []).forEach((s) => { if (s && s.source_id) taskSources[s.source_id] = s; });
+      renderEvidence();
+    } catch (_) {
+      box.innerHTML = '<div class="cs-msg err">读取任务证据失败。</div>';
+    }
+  }
+  function renderEvidence() {
+    const box = $("#csEvResult");
+    const q = ($("#csEvFilter").value || "").trim().toLowerCase();
+    const rows = q ? taskEvidence.filter((x) => String(x.statement || "").toLowerCase().includes(q)) : taskEvidence;
+    if (!rows.length) { box.innerHTML = '<div class="cs-empty">' + (q ? "没有匹配的证据。" : "当前任务暂无证据条目。") + "</div>"; return; }
+    box.innerHTML = '<div class="cs-meta-line">共 ' + rows.length + ' 条证据' +
+      '<button type="button" class="cs-link-btn" data-nav="evidence">在故事证据页查看 →</button></div>' +
+      '<div class="cs-card-list">' + rows.map((r) => {
+        const src = taskSources[r.source_id] || {};
+        const url = safeUrl(src.uri);
+        const label = url ? esc(src.title || host(url)) : (src.uri && /^https?:/i.test(src.uri) ? esc(src.uri) : "本地证据库");
+        return '<article class="cs-fact-card"><div class="cs-fact-title">' + esc(r.statement) +
+          '</div><div class="cs-fact-foot">' +
+          (url ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + label + " ↗</a>" : label) +
+          "</div></article>";
+      }).join("") + "</div>";
+  }
+
+  async function generateReply() {
+    const comment = ($("#csReplyComment").value || "").trim();
+    const box = $("#csReplyResult");
+    if (!comment) { box.innerHTML = '<div class="cs-msg err">请先粘贴评论原文。</div>'; return; }
+    const btn = $("#csReplyBtn");
+    btn.disabled = true; btn.textContent = "生成中…";
+    box.innerHTML = '<div class="cs-loading">正在识别主题并检索外交部证据…</div>';
     try {
       const body = {
         comment,
-        language: $("csReplyLang").value || "English",
-        tone: $("csReplyTone").value || "serious",
-        platform: $("csReplyPlatform").value || "twitter",
+        language: $("#csReplyLang").value || "English",
+        tone: $("#csReplyTone").value || "serious",
+        platform: $("#csReplyPlatform").value || "twitter",
       };
-      const postText = $("csReplyPost").value.trim();
-      if (postText) body.post = postText;
-      const r = await post("/api/replies/generate", body);
-      const reply = String(r.data?.reply || "").trim();
-      if (!r.ok || !reply) {
-        throw new Error(r.data?.error || "回复生成被阻断，请补充评论上下文后再试。");
+      const post = ($("#csReplyPost").value || "").trim();
+      if (post) body.post = post;
+      const r = await postJSON("/api/replies/generate", body);
+      const data = (r && r.data) || r || {};
+      const reply = String(data.reply || "").trim();
+      if (r && r.ok === false || !reply) {
+        box.innerHTML = '<div class="cs-msg err">' + esc(data.error || "生成失败，请稍后重试") + "</div>"; return;
       }
-      msg("csReplyMsg", "");
-      const out = $("csReplyOut");
-      out.hidden = false;
-      out.textContent = reply;
-    } catch (e) {
-      msg("csReplyMsg", e.message || "回复生成失败。", "err");
-      $("csReplyOut").hidden = true;
+      box.innerHTML = '<div class="cs-reply-out">' + esc(reply) + "</div>" +
+        '<div class="cs-actions"><button type="button" class="cs-btn cs-btn-ghost" id="csCopyReply">复制回复</button></div>';
+      const copy = $("#csCopyReply");
+      if (copy) copy.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(reply); copy.textContent = "已复制 ✓"; }
+        catch (_) { copy.textContent = "复制失败，请手动选择"; }
+      });
+    } catch (_) {
+      box.innerHTML = '<div class="cs-msg err">生成失败，请检查网络后重试。</div>';
     } finally {
-      btn.disabled = false;
+      btn.disabled = false; btn.textContent = "生成回应";
     }
+  }
+
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#csPanel").hidden) setOpen(false); });
+  root.querySelectorAll(".cs-assistant-tab").forEach((b) =>
+    b.addEventListener("click", () => setTab(b.getAttribute("data-tab"))));
+  root.addEventListener("click", (e) => {
+    if (e.target.closest("#csFab")) { setOpen($("#csPanel").hidden); return; }
+    if (e.target.closest("#csClose")) { setOpen(false); return; }
+    const tabGo = e.target.closest("[data-tab-go]");
+    if (tabGo) { setTab(tabGo.getAttribute("data-tab-go")); return; }
+    const nav = e.target.closest("[data-nav]");
+    if (nav) {
+      const name = nav.getAttribute("data-nav");
+      if (window.WB && typeof window.WB.showNav === "function") window.WB.showNav(name);
+      setOpen(false);
+      return;
+    }
+    const act = e.target.closest("[data-act]");
+    if (act && act.getAttribute("data-act") === "focus-topic") {
+      if (window.WB && typeof window.WB.showNav === "function") window.WB.showNav("studio");
+      const inp = document.querySelector("#topicInput") || document.querySelector('input[placeholder*="苏绣"]');
+      if (inp) setTimeout(() => inp.focus(), 120);
+      setOpen(false);
+      return;
+    }
+    const ask = e.target.closest("[data-ask]");
+    if (ask) askGraph(ask.getAttribute("data-ask"));
   });
+  $("#csAskBtn").addEventListener("click", () => askGraph($("#csAskInput").value));
+  $("#csAskInput").addEventListener("keydown", (e) => { if (e.key === "Enter") askGraph($("#csAskInput").value); });
+  $("#csReplyBtn").addEventListener("click", generateReply);
+  $("#csEvRefresh").addEventListener("click", loadEvidence);
+  $("#csEvFilter").addEventListener("input", renderEvidence);
 
-  // --- 知识图谱：全量加载 + 本地搜索过滤 ---
-  const STAT_LABELS = [
-    ["Claim", "事实声明"],
-    ["CulturalElement", "文化要素节点"],
-    ["EvidenceSpan", "证据原文段"],
-    ["Source", "来源"],
-  ];
-
-  function renderStats(stats) {
-    const box = $("csKgStats");
-    box.innerHTML = "";
-    const entries = STAT_LABELS.filter(([k]) => stats && stats[k] != null);
-    if (!entries.length) { box.hidden = true; return; }
-    box.hidden = false;
-    for (const [key, label] of entries) {
-      const card = document.createElement("div");
-      card.className = "cs-kg-stat";
-      const num = document.createElement("b");
-      num.textContent = String(stats[key]);
-      const cap = document.createElement("span");
-      cap.textContent = label;
-      card.appendChild(num);
-      card.appendChild(cap);
-      box.appendChild(card);
-    }
-  }
-
-  function claimCard(rec) {
-    const item = document.createElement("div");
-    item.className = "cs-kg-item";
-    const p = document.createElement("div");
-    p.className = "cs-kg-statement";
-    p.textContent = rec.statement;
-    item.appendChild(p);
-    if (rec.excerpt) {
-      const ex = document.createElement("div");
-      ex.className = "cs-kg-excerpt";
-      ex.textContent = "证据原文：" + rec.excerpt;
-      item.appendChild(ex);
-    }
-    const meta = document.createElement("div");
-    meta.className = "cs-kg-meta";
-    meta.textContent = rec.source_title || "";
-    item.appendChild(meta);
-    try {
-      const u = new URL(rec.source_url);
-      if (u.protocol === "https:" || u.protocol === "http:") {
-        const a = document.createElement("a");
-        a.href = u.href;
-        a.target = "_blank";
-        a.rel = "noopener noreferrer";
-        a.textContent = "查看来源 ↗";
-        item.appendChild(a);
-      }
-    } catch { /* 非法 URL 由后端校验拦截 */ }
-    return item;
-  }
-
-  function filterRecords(records, kw) {
-    if (!kw) return records;
-    const k = kw.toLowerCase();
-    return records.filter((r) =>
-      [r.statement, r.excerpt, r.source_title].some((s) => String(s || "").toLowerCase().includes(k))
-    );
-  }
-
-  let kgRecords = [];
-
-  function renderKgList() {
-    const kw = $("csKgFilter").value.trim();
-    const list = filterRecords(kgRecords, kw);
-    const box = $("csKgResults");
-    box.innerHTML = "";
-    $("csKgMeta").textContent = kw
-      ? `匹配 ${list.length} / ${kgRecords.length} 条`
-      : `共 ${kgRecords.length} 条声明`;
-    for (const rec of list) box.appendChild(claimCard(rec));
-    if (!list.length) {
-      const empty = document.createElement("div");
-      empty.className = "cs-kg-empty";
-      empty.textContent = kgRecords.length
-        ? "没有匹配的声明，换个关键词试试。"
-        : "图谱暂无可展示的声明。";
-      box.appendChild(empty);
-    }
-  }
-
-  async function loadKgAll() {
-    const btn = $("csKgBtn");
-    btn.disabled = true;
-    msg("csKgMsg", "正在加载图谱…", "info");
-    try {
-      const res = await fetch("/api/kg/all?limit=1000");
-      const r = await res.json();
-      if (!r.ok) throw new Error(r.reason || "图谱加载失败。");
-      kgRecords = r.records || [];
-      kgLoaded = true;
-      msg("csKgMsg", "");
-      renderStats(r.stats);
-      renderKgList();
-    } catch (e) {
-      msg("csKgMsg", e.message || "图谱加载失败。", "err");
-    } finally {
-      btn.disabled = false;
-    }
-  }
-
-  $("csKgBtn").addEventListener("click", loadKgAll);
-  $("csKgFilter").addEventListener("input", () => { if (kgLoaded) renderKgList(); });
+  checkKg(); renderGuide();
 })();

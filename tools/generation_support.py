@@ -279,6 +279,18 @@ def _json_error(category: str, answer_chars: int, info: Dict[str, Any]) -> Gener
     return exc
 
 
+_THINK_BLOCK = re.compile(r"<think\b[^>]*>.*?</think\s*>", re.DOTALL | re.IGNORECASE)
+_THINK_OPEN = re.compile(r"^\s*<think\b[^>]*>.*", re.DOTALL | re.IGNORECASE)
+
+
+def _strip_think_blocks(text: str) -> str:
+    """Remove reasoning-model <think> blocks that some providers inline in content."""
+    text = _THINK_BLOCK.sub("", text).strip()
+    if "<think" in text.lower() and not re.search(r"</think\s*>", text, re.IGNORECASE):
+        text = _THINK_OPEN.sub("", text).strip()
+    return text
+
+
 def parse_model_json(raw: Any) -> Dict[str, Any]:
     """Parse one formal JSON object from extracted answer text.
 
@@ -286,9 +298,9 @@ def parse_model_json(raw: Any) -> Dict[str, Any]:
     multiple_json_objects, json_not_an_object.
     """
     answer, info = extract_formal_answer(raw)
-    if not answer.strip():
+    cleaned = _strip_think_blocks(answer.strip())
+    if not cleaned:
         raise _json_error("empty_output", len(answer), info)
-    cleaned = answer.strip()
     fenced = re.fullmatch(r"```(?:json)?\s*\n?(.*?)\n?```", cleaned, re.DOTALL | re.IGNORECASE)
     if fenced:
         cleaned = fenced.group(1).strip()

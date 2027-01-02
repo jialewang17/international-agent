@@ -253,16 +253,24 @@ def _review_directions(task_id, body):
             plans = [plan_service.revise_plan(task, prior, body.instruction, ground, pack)]
         else:
             plans = [c.plan for c in plan_service.generate_plan_candidates(task, ground, pack)]
-        # 2026-12-29：多候选的证据评估按候选并行执行（每次评估独立构建模型客户端，
+        # 模型偶发输出自创 target / 幻觉 evidence_id 时严格重试一次；每次仍走完整
+        # 校验，仍失败则原样 fail-closed，绝不伪造或放宽 Gate A 判定。
+        def _assess(plan):
+            try:
+                return gate_b_service.assess_candidate(task, plan, pack)
+            except gate_b_service.GateBServiceError as exc:
+                if getattr(exc, "code", "") != "MODEL_OUTPUT_INVALID":
+                    raise
+                return gate_b_service.assess_candidate(task, plan, pack)
+
+        # 多候选的证据评估按候选并行执行（每次评估独立构建模型客户端，
         # 互不共享状态）；结果与 plans 顺序一一对应，SUFFICIENT 判定逻辑不变。
         if len(plans) > 1:
             from concurrent.futures import ThreadPoolExecutor
             with ThreadPoolExecutor(max_workers=min(len(plans), 3)) as pool:
-                results = list(pool.map(
-                    lambda p: gate_b_service.assess_candidate(task, p, pack), plans
-                ))
+                results = list(pool.map(_assess, plans))
         else:
-            results = [gate_b_service.assess_candidate(task, plans[0], pack)]
+            results = [_assess(plans[0])]
         usable = {}
         rejected = []
         for plan, result in zip(plans, results):

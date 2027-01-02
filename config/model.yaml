@@ -1,39 +1,46 @@
 # Model config — MiniMax（老师提供，OpenAI 兼容网关），全 profile 统一
 # MiniMax Base: https://api.minimax.cn/v1
 # 可选模型: MiniMax-M4 / MiniMax-M3.1-Flash / MiniMax-M3 / MiniMax-M2.7 / DeepSeek-Flash
-# MiniMax-M3.1-Flash 为推理模型（先输出 reasoning_content 再出正文），max_tokens 需留足
+# 2027-01-02：全 profile 切到 MiniMax-M2.7（非推理、长 prompt 下输出稳定且快），
+# 并给 max_tokens=16384，避免大证据包下的 Gate A verdicts JSON 被截断；
+# 解析层统一剥离 <think>...</think> 推理块（api/model_output.py）。
+# 历史：MiniMax-M3.1-Flash 为推理模型，长 prompt 下推理链可达 3 分钟且 JSON 易残缺。
 # 历史：旧 Token Plan 千问 Key 已失效（InvalidApiKey，2026-12-29 实测确认）；
 #       如千问 Key 恢复，改回 provider=qwen + api_key_env=QWEN_APIKEY 即可。
 # 备选：智谱 glm-5.2（ZHIPU_APIKEY）可用，此前 S1-5D LIVE 验证通过。
 
 main:
   provider: openai
-  model: MiniMax-M3.1-Flash
+  model: MiniMax-M2.7
   api_key_env: MINIMAX_APIKEY
   kwargs:
     temperature: 0.4
     base_url: https://api.minimax.cn/v1
+    max_tokens: 16384
 
 text_generation:
   provider: openai
-  model: MiniMax-M3.1-Flash
+  model: MiniMax-M2.7
   api_key_env: MINIMAX_APIKEY
   kwargs:
     temperature: 0.3
     base_url: https://api.minimax.cn/v1
+    max_tokens: 16384
 
 element_extraction:
   provider: openai
-  model: MiniMax-M3.1-Flash
+  model: MiniMax-M2.7
   api_key_env: MINIMAX_APIKEY
   kwargs:
     temperature: 0.1
     base_url: https://api.minimax.cn/v1
+    max_tokens: 16384
 
 code_generation:
   provider: openai
-  model: MiniMax-M3.1-Flash
+  model: MiniMax-M2.7
   api_key_env: MINIMAX_APIKEY
   kwargs:
     temperature: 0.2
     base_url: https://api.minimax.cn/v1
+    max_tokens: 16384
