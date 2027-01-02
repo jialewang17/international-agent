@@ -33,6 +33,20 @@ class PlanGuardError(WorkflowError):
         self.code = code
 
 
+class StoryTaskNotFound(KeyError):
+    """Requested story task does not exist (e.g. session lost after a restart).
+
+    A dedicated type instead of a bare ``KeyError`` so the HTTP layer can answer
+    404 without logging it as an internal error — a stale task id is an expected
+    client state, not a fault. Subclasses ``KeyError`` so every existing
+    ``except KeyError`` handler keeps working unchanged.
+    """
+
+    def __init__(self, task_id: str):
+        super().__init__("story task not found")
+        self.task_id = task_id
+
+
 
 class DraftTaskContext(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -227,7 +241,10 @@ class StorySessionStore:
         return session
 
     def get(self, task_id: str) -> StorySession:
-        return self._sessions[task_id]
+        try:
+            return self._sessions[task_id]
+        except KeyError as exc:
+            raise StoryTaskNotFound(task_id) from exc
 
     def attach_ground(self, task_id: str, digest: GroundDigest) -> StorySession:
         """Call from Ground integration only (not user-supplied evidence).

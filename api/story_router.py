@@ -26,7 +26,8 @@ from api.gate_contract import EVIDENCE_GATE, GATE_SCHEMA_VERSION, JOINT_GATE
 from api.evidence_store import EvidencePackStore, EvidenceStoreError
 from api.http_errors import log_exception
 from api.story_session import (
-    GENRES, JointConfirmation, ReviewedDirection, UserPlanFeedback, story_session_store,
+    GENRES, JointConfirmation, ReviewedDirection, StoryTaskNotFound, UserPlanFeedback,
+    story_session_store,
 )
 from api.workflow import WorkflowError
 from api.claim_store import ClaimStore
@@ -95,6 +96,9 @@ def _call(action):
         raise HTTPException(status_code=getattr(exc, "status_code", 503),
                             detail={"gate": gate, "code": exc.code,
                                     "reason": "规划或证据检查未完成，请核对设置后重试"}) from exc
+    except StoryTaskNotFound as exc:
+        logger.info("story task not found: %s", exc.task_id)
+        raise HTTPException(status_code=404, detail="story task not found") from exc
     except KeyError as exc:
         log_exception(logger, "story task action", exc)
         raise HTTPException(status_code=404, detail="story task not found") from exc
