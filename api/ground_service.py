@@ -180,9 +180,12 @@ def run_ground(
         if errors:
             gaps.extend(errors)
         note = (
-            "Ground 检索未产生可用证据；任务保持 GROUND 阶段，"
-            "不伪造证据包（evidence_status 保持 NOT_EVALUATED）。"
+            "已检索本地知识库、非遗知识图谱与用户材料，但未产生可用证据；"
+            "任务保持 GROUND 阶段，不伪造证据包（evidence_status 保持 NOT_EVALUATED）。"
+            + (f" 图谱反馈：{kg_note}" if kg_note else "")
         )
+        if kg_note and "未命中" in kg_note:
+            gaps.append(kg_note)
         return GroundOutcome(
             digest=_empty_digest(gaps, note),
             pack=None,

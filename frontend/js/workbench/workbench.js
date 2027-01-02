@@ -355,12 +355,16 @@
     const noteBox = $("#groundNote");
     const count = $("#groundSourceCount");
     const liveGap = $("#groundLiveGap");
+    const recovery = $("#groundRecovery");
+    const draftCard = $("#groundDraftCard");
     const nextBtn = $("#btnGroundNext");
     const reason = $("#groundNextReason");
 
+    if (draftCard) draftCard.hidden = true;
     if (!snap) {
       liveGap.hidden = false;
       liveGap.querySelector("#groundLiveGapText").textContent = "还没有创建任务。请先在 Define 开始探索。";
+      if (recovery) recovery.hidden = true;
       sumBox.innerHTML = '<p class="wb-muted">尚无任务。</p>';
       gapBox.innerHTML = '<li class="wb-muted">暂无缺口信息。</li>';
       srcBox.innerHTML = '<p class="wb-muted">暂无来源。</p>';
@@ -376,6 +380,7 @@
       const realGaps = snap.ground_gaps || [];
       const emptyOutcome = realGaps.length > 0 || Boolean(snap.ground_note);
       liveGap.hidden = false;
+      if (recovery) recovery.hidden = false;
       liveGap.querySelector("#groundLiveGapText").textContent = emptyOutcome
         ? "Ground 检索未产生可用证据：任务保持 GROUND，未伪造证据包。真实缺口见下方，Plan 无法开始。"
         : "后端 Story Task 尚未回填 EvidencePack：当前阶段为 " + (snap.workflow.stage || "GROUND") +
@@ -393,13 +398,14 @@
       nextBtn.disabled = true;
       reason.hidden = false;
       reason.textContent = emptyOutcome
-        ? "Ground 检索未产生可用证据：请补充主题关键词或参考资料后新建任务。"
+        ? "可点击上方按钮返回重选主题、补充资料后重试，或先生成未核验草稿。"
         : "后端未回填 Ground 结果，Plan 会因缺少 Ground summary 被拒绝。";
       noteBox.textContent = emptyOutcome ? "" : "";
       return;
     }
 
     liveGap.hidden = true;
+    if (recovery) recovery.hidden = true;
     // 知识摘要：把后端一句话摘要拆成统计徽章 + 核查状态说明
     const sumText = String(ground.summary || ground.retrieval_note || "");
     const mLocal = sumText.match(/本地检索\s*(\d+)\s*条/);
@@ -464,8 +470,81 @@
     if (!canPlan) reason.textContent = "Ground 结果缺失，无法进入 Plan。";
   }
 
+  function backToDefine(focusId) {
+    const snap = currentSnapshot();
+    const topic = snap && snap.task && snap.task.topic ? snap.task.topic : "";
+    showNav("studio");
+    setView("DEFINE");
+    if (topic) $("#topicInput").value = topic;
+    if (focusId) setTimeout(function () {
+      const el = $("#" + focusId);
+      if (!el) return;
+      el.focus();
+      if (el.select) el.select();
+    }, 60);
+  }
+
+  async function requestUnverifiedDraft() {
+    const tid = APP.live.taskId;
+    const btn = $("#btnGroundDraft");
+    const hint = $("#groundDraftHint");
+    const card = $("#groundDraftCard");
+    if (!tid) { U.toast("还没有任务", "bad"); return; }
+    U.setLoading(btn, true);
+    if (hint) hint.hidden = false;
+    try {
+      const res = await U.getJSON("/api/story-tasks/" + encodeURIComponent(tid) + "/draft", {
+        method: "POST", body: {}, timeout: 90000
+      });
+      let data = res && res.data !== undefined ? res.data : res;
+      if (data && data.data && data.data.draft) data = data.data;
+      const draft = data && data.draft ? data.draft : null;
+      if (!res.ok || !draft || !draft.body) {
+        const err = U.parseError(res);
+        U.toast(err.message || "草稿生成失败，请稍后重试。", "bad");
+        return;
+      }
+      const esc = U.esc;
+      const qs = (draft.open_questions || []).map(function (q) {
+        return "<li>" + esc(q) + "</li>";
+      }).join("");
+      $("#groundDraftDisclaimer").textContent =
+        (data.disclaimer || "未经证据核验，仅供构思参考，不可直接作为事实发布。") +
+        " 本草稿不写入证据包、不通过 Gate A。";
+      $("#groundDraftBody").innerHTML =
+        (draft.title ? "<h3>" + esc(draft.title) + "</h3>" : "") +
+        (draft.central_message ? '<p><strong>核心表达：</strong>' + esc(draft.central_message) + "</p>" : "") +
+        '<p style="white-space:pre-wrap">' + esc(draft.body) + "</p>" +
+        (qs ? '<div class="wb-draft-questions"><strong>待核实问题</strong><ul>' + qs + "</ul></div>" : "");
+      if (card) card.hidden = false;
+      U.toast("已生成未核验草稿，请核对后再使用");
+    } catch (err) {
+      U.toast("草稿生成失败：" + (err && err.message ? err.message : "网络错误"), "bad");
+    } finally {
+      U.setLoading(btn, false);
+      if (hint) hint.hidden = true;
+    }
+  }
+
   function bindGround() {
     $("#btnRefreshGround").addEventListener("click", refreshGround);
+    const backBtn = $("#btnGroundBack");
+    if (backBtn) backBtn.addEventListener("click", function () { backToDefine("topicInput"); });
+    const matBtn = $("#btnGroundMaterials");
+    if (matBtn) matBtn.addEventListener("click", function () { backToDefine("materialsInput"); });
+    const kgBtn = $("#btnGroundViewKg");
+    if (kgBtn) kgBtn.addEventListener("click", function () { showNav("kg"); });
+    const draftBtn = $("#btnGroundDraft");
+    if (draftBtn) draftBtn.addEventListener("click", requestUnverifiedDraft);
+    const copyBtn = $("#btnCopyDraft");
+    if (copyBtn) copyBtn.addEventListener("click", async function () {
+      const text = ($("#groundDraftBody") && $("#groundDraftBody").innerText) || "";
+      try { await navigator.clipboard.writeText(text); copyBtn.textContent = "已复制 ✓"; }
+      catch (err) { copyBtn.textContent = "复制失败，请手动选择"; }
+      setTimeout(function () { copyBtn.textContent = "复制草稿"; }, 1800);
+    });
+    const backEv = $("#btnDraftBackEvidence");
+    if (backEv) backEv.addEventListener("click", function () { backToDefine("materialsInput"); });
     $("#btnGroundNext").addEventListener("click", function () {
       if (APP.mode === "demo") {
         global.WB.demo.goPlan();

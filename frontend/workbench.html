@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" href="data:," />
   <title>ChinaStory Agent · 国际传播创作台</title>
-  <link rel="stylesheet" href="/static/css/workbench.css?v=s15e7" />
+  <link rel="stylesheet" href="/static/css/workbench.css?v=s15e9" />
   <link rel="stylesheet" href="/static/css/assistant.css?v=3" />
 </head>
 <body data-mode="live">
@@ -130,13 +130,13 @@
           <h2 class="wb-card-title">选择一个主题类别</h2>
           <div class="wb-topic-grid" id="topicGrid" role="group" aria-label="主题类别">
             <button type="button" class="wb-topic" data-topic-hint="苏绣"><strong>传统文化与非遗</strong><span>工艺、民俗、节庆</span></button>
-            <button type="button" class="wb-topic" data-topic-hint="敦煌壁画"><strong>历史与艺术</strong><span>考古、文博、艺术史</span></button>
+            <button type="button" class="wb-topic" data-topic-hint="年画"><strong>历史与艺术</strong><span>年画、剪纸、传统美术</span></button>
             <button type="button" class="wb-topic" data-topic-hint="光伏治沙"><strong>科技创新</strong><span>能源、制造、航天</span></button>
             <button type="button" class="wb-topic" data-topic-hint="城市夜经济"><strong>当代中国</strong><span>城市、消费、社会变化</span></button>
             <button type="button" class="wb-topic" data-topic-hint="乡村教师"><strong>人物故事</strong><span>个体经历与选择</span></button>
             <button type="button" class="wb-topic" data-topic-hint="三江源生态"><strong>自然生态</strong><span>地理、保护、共生</span></button>
           </div>
-          <p class="wb-help">快捷卡片只是帮你填写主题，不构成最终任务确认。</p>
+          <p class="wb-help">快捷卡片只是帮你填写主题，不构成最终任务确认；优先选择知识库/非遗图谱已覆盖的主题，检索不到证据时也可先生成未核验草稿。</p>
         </div>
 
         <div class="wb-card">
@@ -159,13 +159,33 @@
         <header class="wb-view-head">
           <p class="wb-eyebrow">阶段 2 · Ground</p>
           <h1 id="titleGround">正在为这个故事寻找依据</h1>
-          <p class="wb-lede">检索本地知识库与用户资料，整理成可追溯的来源清单。</p>
-          <p class="wb-help">当前 Ground 使用本地知识库检索；知识图谱尚未接入，不会把图谱数据当作已就绪来源。</p>
+          <p class="wb-lede">检索本地知识库、非遗知识图谱与用户资料，整理成可追溯的来源清单。</p>
+          <p class="wb-help">已接入队友的非遗知识图谱（只读）；没有可靠来源时不会硬编证据，你可以返回重选主题、补充资料，或先生成一份未核验草稿。</p>
         </header>
 
         <div class="wb-banner" id="groundLiveGap" hidden>
           <strong>Ground 状态说明</strong>
           <p id="groundLiveGapText">后端 Story Task 还没有回填 EvidencePack。当前阶段状态与证据状态都来自真实接口，缺口如实显示。</p>
+          <div class="wb-recovery" id="groundRecovery">
+            <button type="button" class="wb-ghost-btn" id="btnGroundBack">← 回去重新选择主题</button>
+            <button type="button" class="wb-ghost-btn" id="btnGroundMaterials">补充资料后重试</button>
+            <button type="button" class="wb-ghost-btn" id="btnGroundViewKg">看看图谱里有什么</button>
+            <button type="button" class="wb-primary" id="btnGroundDraft">用大模型先写草稿（未核验）</button>
+          </div>
+          <p class="wb-help" id="groundDraftHint" hidden>草稿仅作构思参考，不写入证据包、不通过 Gate A，也不能直接作为事实发布。</p>
+        </div>
+
+        <div class="wb-card wb-draft-card" id="groundDraftCard" hidden>
+          <div class="wb-card-head">
+            <h2 class="wb-card-title">未核验创作灵感草稿</h2>
+            <span class="wb-tag is-warn">UNVERIFIED_DRAFT</span>
+          </div>
+          <p class="wb-help" id="groundDraftDisclaimer"></p>
+          <div id="groundDraftBody" class="wb-prose"></div>
+          <div class="wb-actions-row">
+            <button type="button" class="wb-ghost-btn" id="btnCopyDraft">复制草稿</button>
+            <button type="button" class="wb-ghost-btn" id="btnDraftBackEvidence">回去补充证据</button>
+          </div>
         </div>
 
         <div class="wb-grid-2">
@@ -594,7 +614,7 @@
   <script src="/static/js/workbench/story-api.js?v=s15e1"></script>
   <script src="/static/js/workbench/generation-adapter.js?v=s15e1"></script>
   <script src="/static/js/workbench/evaluation-adapter.js?v=s15e1"></script>
-  <script src="/static/js/workbench/workbench.js?v=s15e7"></script>
-  <script src="/static/js/assistant.js?v=4" defer></script>
+  <script src="/static/js/workbench/workbench.js?v=s15e9"></script>
+  <script src="/static/js/assistant.js?v=5" defer></script>
 </body>
 </html>

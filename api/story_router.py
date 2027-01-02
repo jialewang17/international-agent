@@ -96,6 +96,7 @@ def _call(action):
                             detail={"gate": gate, "code": exc.code,
                                     "reason": "规划或证据检查未完成，请核对设置后重试"}) from exc
     except KeyError as exc:
+        log_exception(logger, "story task action", exc)
         raise HTTPException(status_code=404, detail="story task not found") from exc
     except (ValueError, WorkflowError) as exc:
         raise HTTPException(status_code=409, detail={"gate": getattr(exc, "gate", "input"), "reason": str(exc)}) from exc
@@ -158,6 +159,24 @@ def _start(body: StoryStartRequest):
 @router.get("/{task_id}")
 def read_story(task_id: str):
     return _call(lambda: story_session_store.snapshot(task_id))
+
+
+class UnverifiedDraftRequest(BaseModel):
+    """Trigger-only body; never client-supplies facts or verification status."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+@router.post("/{task_id}/draft")
+def create_unverified_draft(task_id: str, body: Optional[UnverifiedDraftRequest] = None):
+    """Explicit unverified creative draft when Ground has no evidence.
+
+    Does not write an EvidencePack, does not advance the workflow stage and
+    does not run Gate A. The response is always labelled UNVERIFIED_DRAFT.
+    """
+    from api import unverified_draft
+
+    return _call(lambda: unverified_draft.generate_unverified_draft(story_session_store.get(task_id)))
 
 
 class CandidateChoice(BaseModel):

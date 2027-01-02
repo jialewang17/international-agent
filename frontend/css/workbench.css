@@ -780,3 +780,20 @@ code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-si
   background-size: 200% 100%;
   animation: wb-busy-pulse 2s ease-in-out infinite;
 }
+
+/* Ground 无证据时的可操作出口与未核验草稿（2027-01-02） */
+.wb-recovery {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(29,74,78,.12);
+}
+.wb-recovery .wb-primary { padding: 9px 15px; font-size: 13px; }
+.wb-draft-card { border-color: #E4D3B4; background: linear-gradient(180deg, #FFFDF7, #FFFFFF); }
+.wb-draft-card .wb-tag.is-warn { background: #FBF0DA; color: #8A6220; border-color: #E7D0A4; }
+.wb-draft-card h3 { font-size: 16px; color: #1D4A4E; margin: 10px 0 8px; }
+.wb-draft-card p { color: #2F4649; line-height: 1.75; }
+.wb-draft-questions {
+  margin-top: 12px; padding: 10px 14px; border-radius: 10px;
+  background: #F8F5EC; border: 1px solid #E7DCC3; font-size: 12.5px; color: #6A5A38;
+}
+.wb-draft-questions ul { margin: 6px 0 0; padding-left: 18px; }
+.wb-draft-questions li { margin: 3px 0; }
