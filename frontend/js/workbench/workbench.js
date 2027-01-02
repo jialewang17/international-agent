@@ -159,6 +159,7 @@
     } else if (name === "kg") {
       activateView("KG");
       renderKGPage();
+      renderKGCatalog();
     }
   }
 
@@ -837,11 +838,13 @@
     }
     listBox.innerHTML = '<p class="wb-muted">正在加载知识图谱…</p>';
     const res = await U.getJSON("/api/kg/all?limit=1000", { timeout: 60000 });
-    kgCache = res && res.ok
-      ? { ok: true, stats: res.stats || {}, records: res.records || [], total: res.total || 0 }
-      : { ok: false, reason: (res && res.reason) || "图谱不可用" };
+    const payload = (res && res.data !== undefined) ? res.data : res;
+    kgCache = payload && payload.ok
+      ? { ok: true, stats: payload.stats || {}, records: payload.records || [], total: payload.total || 0 }
+      : { ok: false, reason: (payload && payload.reason) || "图谱不可用" };
     kgLoaded = true;
     paintKG(statsBox, notCfg);
+    renderKGCatalog();
   }
 
   function paintKG(statsBox, notCfg) {
@@ -888,6 +891,109 @@
     const notCfg = $("#kgNotConfigured");
     if (!kgCache || !kgCache.ok) return;
     paintKG(statsBox, notCfg);
+  }
+
+  /* 知识库总览：门类 / 地区 / 来源 / 本地证据库的真实覆盖统计 */
+  let kgCatalogLoaded = false;
+  let kgCatalogCache = null;
+
+  async function renderKGCatalog() {
+    const box = $("#kgCatalog");
+    const tag = $("#kgCatalogTag");
+    if (!box) return;
+    if (kgCatalogLoaded) { paintKGCatalog(); return; }
+    box.innerHTML = '<p class="wb-muted">正在统计知识库覆盖范围…</p>';
+    let res;
+    try {
+      res = await U.getJSON("/api/kg/overview", { timeout: 30000 });
+    } catch (err) {
+      kgCatalogLoaded = true;
+      kgCatalogCache = { ok: false, reason: "统计失败：" + (err && err.message ? err.message : "请求异常") };
+      paintKGCatalog();
+      return;
+    }
+    const payload = (res && res.data && typeof res.data === "object") ? res.data : res;
+    kgCatalogLoaded = true;
+    kgCatalogCache = (payload && payload.ok) ? payload : { ok: false, reason: (payload && payload.reason) || "暂不可用" };
+    paintKGCatalog();
+  }
+
+  function paintKGCatalog() {
+    const box = $("#kgCatalog");
+    const tag = $("#kgCatalogTag");
+    if (!box) return;
+    if (!kgCatalogCache || !kgCatalogCache.ok) {
+      if (tag) { tag.textContent = "不可用"; tag.className = "wb-tag is-warn"; }
+      box.innerHTML = '<p class="wb-muted">' + U.esc((kgCatalogCache && kgCatalogCache.reason) || "暂不可用") + "</p>";
+      return;
+    }
+    const g = kgCatalogCache.graph || {};
+    const lk = kgCatalogCache.local_knowledge || {};
+    if (tag) {
+      tag.textContent = "真实统计";
+      tag.className = "wb-tag is-ok";
+    }
+
+    const cats = g.categories || [];
+    const maxCat = cats.reduce(function (m, c) { return Math.max(m, c.count || 0); }, 0) || 1;
+    const catHTML = cats.map(function (c) {
+      const pct = Math.round((c.count / maxCat) * 100);
+      return '<li class="wb-cat-row">' +
+        '<span class="wb-cat-name">' + U.esc(c.name) + "</span>" +
+        '<span class="wb-cat-bar"><i style="width:' + pct + '%"></i></span>' +
+        '<span class="wb-cat-num">' + (c.count || 0) + "</span></li>";
+    }).join("");
+
+    const provs = (g.provinces || []).slice(0, 12);
+    const provHTML = provs.map(function (p) {
+      return '<span class="wb-chip-sm">' + U.esc(p.name) + " " + p.count + "</span>";
+    }).join("");
+
+    const sites = (g.source_sites || []).slice(0, 8);
+    const siteHTML = sites.map(function (s) {
+      return '<span class="wb-chip-sm">' + U.esc(s.name) + " " + s.count + "</span>";
+    }).join("");
+
+    const unesco = (g.unesco || []).filter(function (u) {
+      return u.name && !/名录$/.test(u.name);
+    }).slice(0, 10);
+    const unescoHTML = unesco.map(function (u) {
+      return '<span class="wb-chip-sm is-gold">' + U.esc(u.name) + "</span>";
+    }).join("");
+
+    const dip = lk.diplomacy_topics || [];
+    const dipHTML = dip.slice(0, 20).map(function (d) {
+      return '<span class="wb-chip-sm">' + U.esc(d.name) + " " + d.count + "</span>";
+    }).join("");
+
+    const lf = lk.longform || [];
+    const lfHTML = lf.map(function (l) {
+      return '<span class="wb-chip-sm">' + U.esc(l.name) + " " + l.count + " 篇</span>";
+    }).join("");
+
+    box.innerHTML =
+      '<div class="wb-cat-grid">' +
+        '<section class="wb-cat-sec"><h3>非遗十大门类 <em>共 ' +
+          (cats.reduce(function (s, c) { return s + (c.count || 0); }, 0)) +
+          " 个国家级项目</em></h3><ul class=\"wb-cat-list\">" + catHTML + "</ul></section>" +
+        '<section class="wb-cat-sec"><h3>来源站点 <em>按真实引用数</em></h3><div class="wb-chip-row">' +
+          (siteHTML || '<span class="wb-muted">—</span>') + "</div></section>" +
+        '<section class="wb-cat-sec"><h3>地区覆盖 <em>共 ' + (g.region_total || 0) + " 个地区实体</em></h3>" +
+          '<div class="wb-chip-row">' + (provHTML || '<span class="wb-muted">—</span>') + "</div></section>" +
+        '<section class="wb-cat-sec"><h3>UNESCO 名录 <em>' +
+          (unesco.length) + " 项</em></h3><div class=\"wb-chip-row\">" +
+          (unescoHTML || '<span class="wb-muted">—</span>') + "</div></section>" +
+        '<section class="wb-cat-sec"><h3>本地外交证据库 <em>共 ' +
+          (lk.diplomacy_evidence_total || 0) + " 条</em></h3><div class=\"wb-chip-row\">" +
+          (dipHTML || '<span class="wb-muted">—</span>') + "</div></section>" +
+        '<section class="wb-cat-sec"><h3>长文语料 <em>真实报道样本</em></h3><div class="wb-chip-row">' +
+          (lfHTML || '<span class="wb-muted">—</span>') + "</div></section>" +
+      "</div>" +
+      '<p class="wb-muted wb-cat-note">' +
+        U.esc((kgCatalogCache.notes || []).join(" ")) +
+        " 当前图谱资产共 " + (g.entities_total || 0) + " 个实体、" + (g.facts_total || 0) +
+        " 条事实关系；非遗主题可直接在创作台发起。" +
+      "</p>";
   }
 
   function chooseDirection(key) {

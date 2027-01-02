@@ -1498,6 +1498,18 @@ def kg_all(limit: int = 500):
         return {"ok": False, "reason": f"图谱检索异常：{exc.__class__.__name__}"}
 
 
+@app.get("/api/kg/overview")
+def kg_overview():
+    """知识库总览：从已入库的图谱资产统计真实覆盖范围（门类/地区/来源/实体）。"""
+    from api.kg_catalog import overview_payload
+
+    try:
+        return overview_payload()
+    except Exception as exc:  # noqa: BLE001
+        log_exception(logger, "GET /api/kg/overview", exc)
+        return {"ok": False, "reason": f"知识库总览统计异常：{exc.__class__.__name__}"}
+
+
 @app.post("/api/kg/preview")
 def kg_preview(body: KgPreviewRequest):
     """只读预览图谱检索结果（不进入任何 Store，不产生 EvidencePack）。"""

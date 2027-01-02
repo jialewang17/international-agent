@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" href="data:," />
   <title>ChinaStory Agent · 国际传播创作台</title>
-  <link rel="stylesheet" href="/static/css/workbench.css?v=s15e9" />
+  <link rel="stylesheet" href="/static/css/workbench.css?v=s15f2" />
   <link rel="stylesheet" href="/static/css/assistant.css?v=3" />
 </head>
 <body data-mode="live">
@@ -546,6 +546,13 @@
         <div class="wb-stat-row" id="kgStats"></div>
         <div class="wb-card">
           <div class="wb-card-head">
+            <h2 class="wb-card-title">知识库里有什么</h2>
+            <span class="wb-tag" id="kgCatalogTag">统计中…</span>
+          </div>
+          <div id="kgCatalog" class="wb-prose"><p class="wb-muted">正在统计知识库覆盖范围…</p></div>
+        </div>
+        <div class="wb-card">
+          <div class="wb-card-head">
             <h2 class="wb-card-title">图谱证据链</h2>
             <input class="wb-input" id="kgSearch" type="search" placeholder="搜索声明关键词…" style="max-width:220px" />
           </div>
@@ -614,7 +621,7 @@
   <script src="/static/js/workbench/story-api.js?v=s15e1"></script>
   <script src="/static/js/workbench/generation-adapter.js?v=s15e1"></script>
   <script src="/static/js/workbench/evaluation-adapter.js?v=s15e1"></script>
-  <script src="/static/js/workbench/workbench.js?v=s15e9"></script>
+  <script src="/static/js/workbench/workbench.js?v=s15f2"></script>
   <script src="/static/js/assistant.js?v=5" defer></script>
 </body>
 </html>
