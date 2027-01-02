@@ -412,6 +412,7 @@
     const mLocal = sumText.match(/本地检索\s*(\d+)\s*条/);
     const mUser = sumText.match(/用户材料\s*(\d+)\s*条/);
     const mMerge = sumText.match(/合并去重后\s*(\d+)\s*条证据\s*\/\s*(\d+)\s*个来源/);
+    const mSeg = sumText.match(/按图谱词表拆词检索[：:]\s*([^\s。；;]+)/);
     if (mLocal || mMerge) {
       const stats = [];
       if (mLocal) stats.push(["本地知识库", mLocal[1]]);
@@ -419,10 +420,16 @@
       if (mMerge) { stats.push(["合并证据", mMerge[1]]); stats.push(["来源", mMerge[2]]); }
       let tail = mMerge ? sumText.slice(sumText.indexOf(mMerge[0]) + mMerge[0].length) : "";
       tail = tail.replace(/^[；;。]\s*/, "").trim();
+      // 复合主题被拆词检索时，明确告诉用户用了哪些片段，避免"为什么搜到曲子戏"的困惑
+      const segTag = mSeg
+        ? '<p class="wb-help wb-seg-hint">该主题在知识图谱中没有完全对应的条目，已按图谱词表拆分为 <b>' +
+          U.esc(mSeg[1].replace(/（.*$/, "")) + "</b> 联合检索，因此结果可能包含邻近题材。</p>"
+        : "";
       sumBox.innerHTML =
         '<div class="wb-stat-row">' + stats.map(function (p) {
           return '<span class="wb-stat"><b>' + U.esc(p[1]) + "</b><i>" + U.esc(p[0]) + "</i></span>";
         }).join("") + "</div>" +
+        segTag +
         (tail ? '<p class="wb-help">' + U.esc(tail) + "</p>" : "");
     } else {
       sumBox.innerHTML = "<p>" + U.esc(ground.summary || ground.retrieval_note || "无摘要。") + "</p>";
@@ -840,7 +847,14 @@
     const res = await U.getJSON("/api/kg/all?limit=1000", { timeout: 60000 });
     const payload = (res && res.data !== undefined) ? res.data : res;
     kgCache = payload && payload.ok
-      ? { ok: true, stats: payload.stats || {}, records: payload.records || [], total: payload.total || 0 }
+      ? {
+        ok: true,
+        stats: payload.stats || {},
+        records: payload.records || [],
+        total: payload.total || 0,
+        note: "",
+        serverSearch: false
+      }
       : { ok: false, reason: (payload && payload.reason) || "图谱不可用" };
     kgLoaded = true;
     paintKG(statsBox, notCfg);
@@ -863,33 +877,81 @@
       '<span class="wb-stat"><b>' + (s.Source || 0) + '</b><i>个来源</i></span>' +
       '<span class="wb-stat"><b>' + (s.CulturalElement || 0) + '</b><i>个文化要素</i></span>';
     const kw = ($("#kgSearch") && $("#kgSearch").value || "").trim().toLowerCase();
-    const records = kgCache.records.filter(function (r) {
-      if (!kw) return true;
-      return ((r.statement || "") + " " + (r.excerpt || "") + " " + (r.source_title || "")).toLowerCase().indexOf(kw) >= 0;
-    });
+    // 服务端检索返回的记录已经按覆盖度排好序，不再做本地子串过滤，
+    // 否则会滤掉"statement 里没有关键词、但 excerpt/来源里有"的合法记录。
+    const serverMode = Boolean(kgCache.serverSearch);
+    const records = serverMode
+      ? kgCache.records
+      : kgCache.records.filter(function (r) {
+        if (!kw) return true;
+        return ((r.statement || "") + " " + (r.excerpt || "") + " " + (r.source_title || "")).toLowerCase().indexOf(kw) >= 0;
+      });
     // 当前任务证据命中标注
     const snap = currentSnapshot();
     const myStatements = ((snap && snap.ground && snap.ground.evidence_items) || []).map(function (it) {
       return String(it.statement || "");
     });
-    $("#kgList").innerHTML = records.length ? '<ul class="wb-kg-list">' + records.map(function (r) {
+    const noteHtml = kgCache.note
+      ? '<p class="wb-help wb-seg-hint">' + U.esc(kgCache.note) + "</p>"
+      : "";
+    $("#kgList").innerHTML = (noteHtml ? noteHtml : "") + (records.length ? '<ul class="wb-kg-list">' + records.map(function (r) {
       const mine = myStatements.some(function (st) {
         return st && r.statement && (r.statement.indexOf(st.slice(0, 10)) >= 0 || st.indexOf(String(r.statement).slice(0, 10)) >= 0);
       });
       const href = U.safeHttpUrl(String(r.source_url || ""));
+      const segs = r.matched_segments || [];
+      const segTag = segs.length > 1
+        ? '<span class="wb-tag is-idle">命中片段：' + U.esc(segs.join(" / ")) + "</span>"
+        : "";
       return '<li class="wb-kg-item' + (mine ? " is-mine" : "") + '">' +
-        (mine ? '<span class="wb-tag is-ok">本故事使用</span>' : "") +
+        (mine ? '<span class="wb-tag is-ok">本故事使用</span>' : "") + segTag +
         "<p><strong>" + U.esc(r.statement || "") + "</strong></p>" +
         (r.excerpt ? '<p class="wb-muted">「' + U.esc(String(r.excerpt).slice(0, 120)) + (String(r.excerpt).length > 120 ? "…" : "") + "」</p>" : "") +
         (href ? '<a class="wb-src-link" href="' + U.esc(href) + '" target="_blank" rel="noopener noreferrer">' + U.esc(r.source_title || "来源") + " ↗</a>" : "") +
         "</li>";
-    }).join("") + "</ul>" : '<p class="wb-muted">没有匹配的声明。</p>';
+    }).join("") + "</ul>" : '<p class="wb-muted">没有匹配的声明。</p>');
   }
-
-  function filterKG(kw) {
+  async function filterKG(kw) {
     const statsBox = $("#kgStats");
     const notCfg = $("#kgNotConfigured");
     if (!kgCache || !kgCache.ok) return;
+    const term = String(kw || "").trim();
+    if (!term) {
+      paintKG(statsBox, notCfg);
+      return;
+    }
+    // 前端本地过滤只能覆盖已加载的 1000 条样本；复合主题（如「敦煌壁画」）在本地
+    // 样本里根本不存在，必须走服务端检索——服务端支持按图谱词表拆词。
+    const listBox = $("#kgList");
+    if (listBox) listBox.innerHTML = '<p class="wb-muted">正在检索知识图谱…</p>';
+    try {
+      const res = await U.getJSON("/api/kg/preview", {
+        method: "POST",
+        body: { topic: term },
+        timeout: 45000
+      });
+      const payload = (res && res.data !== undefined) ? res.data : res;
+      if (payload && payload.ok && (payload.records || []).length) {
+        kgCache.records = payload.records;
+        kgCache.total = payload.count || payload.records.length;
+        kgCache.serverSearch = true;
+        const segs = payload.segments || [];
+        if (payload.expanded && segs.length > 1) {
+          kgCache.note = "已按图谱词表拆词检索：" + segs.join(" / ") + "（图谱中没有与该主题完全对应的条目，结果含邻近题材）。";
+        } else {
+          kgCache.note = "服务端检索命中 " + (payload.records || []).length + " 条。";
+        }
+        paintKG(statsBox, notCfg);
+        return;
+      }
+      // 服务端没命中 → 回落到本地样本过滤，并说明情况
+      kgCache.serverSearch = false;
+      kgCache.note = (payload && payload.reason)
+        ? "服务端检索无结果：" + payload.reason
+        : "服务端检索无结果，以下是本地已加载样本中的匹配。";
+    } catch (err) {
+      kgCache.note = "服务端检索失败，以下是本地已加载样本中的匹配。";
+    }
     paintKG(statsBox, notCfg);
   }
 
@@ -2374,7 +2436,13 @@
     });
     const kgSearch = $("#kgSearch");
     if (kgSearch) {
-      kgSearch.addEventListener("input", function () { filterKG(kgSearch.value); });
+      // 服务端检索有网络开销，输入做 400ms 防抖，避免每敲一个字就发一次请求。
+      let kgSearchTimer = null;
+      kgSearch.addEventListener("input", function () {
+        const value = kgSearch.value;
+        if (kgSearchTimer) clearTimeout(kgSearchTimer);
+        kgSearchTimer = setTimeout(function () { filterKG(value); }, 400);
+      });
     }
   }
 

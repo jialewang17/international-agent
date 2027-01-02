@@ -151,11 +151,27 @@ def run_ground(
 
         if _shared.ground_enabled():
             try:
-                kg_rows, _ = _shared.shared_graph_rows(topic)
-                kg_note = (
-                    f"非遗知识图谱命中 {len(kg_rows)} 条事实断言。"
-                    if kg_rows else "非遗知识图谱未命中该主题。"
-                )
+                kg_rows, kg_raw = _shared.shared_graph_rows(topic)
+                segments: List[str] = []
+                expanded = False
+                for rec in kg_raw or []:
+                    if not isinstance(rec, dict):
+                        continue
+                    for seg in rec.get("matched_segments") or []:
+                        if seg not in segments:
+                            segments.append(str(seg))
+                    if rec.get("coverage"):
+                        expanded = True
+                if kg_rows:
+                    if expanded and len(segments) > 1:
+                        kg_note = (
+                            f"非遗知识图谱命中 {len(kg_rows)} 条事实断言"
+                            f"（按图谱词表拆词检索：{' / '.join(segments)}）。"
+                        )
+                    else:
+                        kg_note = f"非遗知识图谱命中 {len(kg_rows)} 条事实断言。"
+                else:
+                    kg_note = "非遗知识图谱未命中该主题。"
             except Exception:  # noqa: BLE001
                 logger.exception("shared kg retrieval failed (topic=%r)", topic)
                 kg_note = "非遗知识图谱检索异常，本轮不参与。"

@@ -346,6 +346,26 @@ app.add_middleware(
 )
 
 
+@app.on_event("startup")
+def _warm_kg_vocab() -> None:
+    """后台预热图谱词表。
+
+    词表是复合主题拆词检索的前提，首次构建需要扫描语义层资产（数秒）。这里放到
+    启动后的后台线程里跑，不阻塞服务就绪，也不让第一个用户请求等待。
+    """
+    import threading
+
+    def _run() -> None:
+        try:
+            from api.topic_expand import warm_vocab
+
+            warm_vocab()
+        except Exception:  # noqa: BLE001 - 预热失败不应影响服务启动
+            logger.warning("kg vocab warmup failed", exc_info=True)
+
+    threading.Thread(target=_run, name="kg-vocab-warmup", daemon=True).start()
+
+
 @app.get("/api/health")
 def health():
     return {"ok": True, "service": "anyclaw-api"}
@@ -1526,7 +1546,7 @@ def kg_preview(body: KgPreviewRequest):
             from api import kg_shared_fallback as _shared
 
             if _shared.is_enabled():
-                shared = _shared.shared_preview(topic)
+                shared = _shared.shared_preview_expanded(topic)
                 if shared:
                     return shared
             return {
