@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" href="data:," />
   <title>ChinaStory Agent · 国际传播创作台</title>
-  <link rel="stylesheet" href="/static/css/workbench.css?v=s16f1" />
+  <link rel="stylesheet" href="/static/css/workbench.css?v=s16f3" />
   <link rel="stylesheet" href="/static/css/assistant.css?v=3" />
 </head>
 <body data-mode="live">
@@ -294,6 +294,25 @@
                 <button type="button" class="wb-secondary" id="btnGeneratePlan" hidden>生成故事方向</button>
               </div>
               <div class="wb-direction-list" id="planDirections"><p class="wb-muted">暂无方向。</p></div>
+              <div class="wb-recovery" id="planRejectedRecovery" hidden>
+                <p class="wb-help" id="planRejectedText"></p>
+                <button type="button" class="wb-ghost-btn" id="btnPlanRegenerate">调整设置后重新生成</button>
+                <button type="button" class="wb-ghost-btn" id="btnPlanViewKg">看看图谱里有什么</button>
+                <button type="button" class="wb-ghost-btn" id="btnPlanBackTopic">← 回去换主题或补资料</button>
+                <button type="button" class="wb-primary" id="btnPlanDraft">用大模型先写草稿（未核验）</button>
+                <p class="wb-help" id="planDraftHint" hidden>草稿仅作构思参考，不写入证据包、不通过 Gate A，也不能直接作为事实发布。</p>
+              </div>
+              <div class="wb-card wb-draft-card" id="planDraftCard" hidden>
+                <div class="wb-card-head">
+                  <h2 class="wb-card-title">未核验创作灵感草稿</h2>
+                  <span class="wb-tag is-warn">UNVERIFIED_DRAFT</span>
+                </div>
+                <p class="wb-help" id="planDraftDisclaimer"></p>
+                <div id="planDraftBody" class="wb-prose"></div>
+                <div class="wb-actions-row">
+                  <button type="button" class="wb-ghost-btn" id="btnPlanCopyDraft">复制草稿</button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -617,11 +636,11 @@
     </div>
   </div>
 
-  <script src="/static/js/workbench/utils.js?v=s15e1"></script>
+  <script src="/static/js/workbench/utils.js?v=s16f3"></script>
   <script src="/static/js/workbench/story-api.js?v=s15e1"></script>
   <script src="/static/js/workbench/generation-adapter.js?v=s15e1"></script>
   <script src="/static/js/workbench/evaluation-adapter.js?v=s15e1"></script>
-  <script src="/static/js/workbench/workbench.js?v=s16f1"></script>
+  <script src="/static/js/workbench/workbench.js?v=s16f3"></script>
   <script src="/static/js/assistant.js?v=5" defer></script>
 </body>
 </html>

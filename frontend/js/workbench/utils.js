@@ -222,8 +222,14 @@
     if (code === "GATE_NOT_READY" || code === "GATE_A_REQUIRED" || code === "GATE_B_REQUIRED") {
       return "当前门禁或版本条件不满足，请完成前置确认或刷新状态后重试。";
     }
-    if (code === "MODEL_UNAVAILABLE" || code === "MODEL_CALL_FAILED" || status === 503) {
+    if (code === "GATE_A_LIVE_DISABLED" || code === "GATE_B_LIVE_DISABLED") {
+      return "服务端未开启实时证据评估开关（GATE_B_ENABLE_LIVE），需在服务环境配置后重启。";
+    }
+    if (code === "MODEL_UNAVAILABLE" || code === "MODEL_CALL_FAILED") {
       return "模型服务不可用或调用失败，请检查模型配置或稍后重试。";
+    }
+    if (status === 503) {
+      return "该步骤暂时无法完成，请稍后重试；若持续出现请检查模型配置。";
     }
     return "";
   }

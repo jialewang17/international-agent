@@ -27,6 +27,7 @@
       error: null,
       blocking: null,
       candidates: [],   // P0-2: real model plan candidates (draft proposals)
+      planRejected: null,   // 最后一次生成 0 候选时的拒因摘要（note + rejected_statuses）
       evidenceIndex: null,  // generate 响应附带的证据索引（ev_id → statement/source），刷新页面后为空
       reviewInFlight: false,  // LIVE planning and candidate review
       evidenceResult: null,     // last validated gate-a/check response (per task/plan/pack)
@@ -492,11 +493,12 @@
     }, 60);
   }
 
-  async function requestUnverifiedDraft() {
+  /* 共用：请求并渲染未核验草稿。prefix 为 "ground" 或 "plan"。 */
+  async function requestUnverifiedDraft(prefix) {
     const tid = APP.live.taskId;
-    const btn = $("#btnGroundDraft");
-    const hint = $("#groundDraftHint");
-    const card = $("#groundDraftCard");
+    const btn = $("#" + prefix + "DraftBtn");
+    const hint = $("#" + prefix + "DraftHint");
+    const card = $("#" + prefix + "DraftCard");
     if (!tid) { U.toast("还没有任务", "bad"); return; }
     U.setLoading(btn, true);
     if (hint) hint.hidden = false;
@@ -516,10 +518,10 @@
       const qs = (draft.open_questions || []).map(function (q) {
         return "<li>" + esc(q) + "</li>";
       }).join("");
-      $("#groundDraftDisclaimer").textContent =
+      $("#" + prefix + "DraftDisclaimer").textContent =
         (data.disclaimer || "未经证据核验，仅供构思参考，不可直接作为事实发布。") +
         " 本草稿不写入证据包、不通过 Gate A。";
-      $("#groundDraftBody").innerHTML =
+      $("#" + prefix + "DraftBody").innerHTML =
         (draft.title ? "<h3>" + esc(draft.title) + "</h3>" : "") +
         (draft.central_message ? '<p><strong>核心表达：</strong>' + esc(draft.central_message) + "</p>" : "") +
         '<p style="white-space:pre-wrap">' + esc(draft.body) + "</p>" +
@@ -534,6 +536,9 @@
     }
   }
 
+  function requestGroundDraft() { return requestUnverifiedDraft("ground"); }
+  function requestPlanDraft() { return requestUnverifiedDraft("plan"); }
+
   function bindGround() {
     $("#btnRefreshGround").addEventListener("click", refreshGround);
     const backBtn = $("#btnGroundBack");
@@ -543,7 +548,7 @@
     const kgBtn = $("#btnGroundViewKg");
     if (kgBtn) kgBtn.addEventListener("click", function () { showNav("kg"); });
     const draftBtn = $("#btnGroundDraft");
-    if (draftBtn) draftBtn.addEventListener("click", requestUnverifiedDraft);
+    if (draftBtn) draftBtn.addEventListener("click", requestGroundDraft);
     const copyBtn = $("#btnCopyDraft");
     if (copyBtn) copyBtn.addEventListener("click", async function () {
       const text = ($("#groundDraftBody") && $("#groundDraftBody").innerText) || "";
@@ -587,6 +592,54 @@
   }
 
   /* ---------------- PLAN ---------------- */
+  /* 方向全部被拒时的恢复区：如实说明拒因并给出四条出口。 */
+  const REJECT_LABELS = {
+    MISSING_CRITICAL: "关键事实缺口（方案依赖了证据无法支撑的重要信息）",
+    INSUFFICIENT: "证据不足",
+    EVIDENCE_INSUFFICIENT: "证据不足",
+    MODEL_ERROR: "模型输出异常（可重试）",
+  };
+  function paintPlanRejection(isDemo, directionCount, snap) {
+    const box = $("#planRejectedRecovery");
+    if (!box) return;
+    const rej = (!isDemo && !APP.live.generatingPlan && !directionCount && !snap.plan)
+      ? APP.live.planRejected : null;
+    if (!rej) { box.hidden = true; return; }
+    const counts = {};
+    (rej.rejected || []).forEach(function (s) { counts[s] = (counts[s] || 0) + 1; });
+    const reasons = Object.keys(counts).map(function (k) {
+      return (REJECT_LABELS[k] || k) + " × " + counts[k];
+    }).join("；");
+    $("#planRejectedText").textContent =
+      (rej.note || "这批方向没有通过证据检查。") +
+      (reasons ? " 拒因：" + reasons + "。" : "") +
+      " 证据检查不通过时系统不会硬编内容——你可以换角度重试、查看图谱覆盖范围、回去补充资料，或先用大模型写一份未核验草稿找感觉。";
+    box.hidden = false;
+  }
+
+  function bindPlanRecovery() {
+    const regen = $("#btnPlanRegenerate");
+    if (regen) regen.addEventListener("click", function () {
+      const fold = $("#btnDefineCheck");
+      if (fold && $("#defineCheckBody") && $("#defineCheckBody").hidden) fold.click();
+      const target = $("#defineCheckCard");
+      if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    const kg = $("#btnPlanViewKg");
+    if (kg) kg.addEventListener("click", function () { showNav("kg"); });
+    const back = $("#btnPlanBackTopic");
+    if (back) back.addEventListener("click", function () { backToDefine("topicInput"); });
+    const draft = $("#btnPlanDraft");
+    if (draft) draft.addEventListener("click", requestPlanDraft);
+    const copy = $("#btnPlanCopyDraft");
+    if (copy) copy.addEventListener("click", async function () {
+      const text = ($("#planDraftBody") && $("#planDraftBody").innerText) || "";
+      try { await navigator.clipboard.writeText(text); copy.textContent = "已复制 ✓"; }
+      catch (err) { copy.textContent = "复制失败，请手动选择"; }
+      setTimeout(function () { copy.textContent = "复制草稿"; }, 1800);
+    });
+  }
+
   function renderPlan() {
     renderEvidence();  // pure panel rendering; never triggers the check itself
     const snap = currentSnapshot();
@@ -621,10 +674,13 @@
     genBtn.hidden = isDemo || !APP.live.taskId || snap.workflow.stage !== "PLAN";
 
     liveGap.hidden = isDemo || Boolean(snap.plan) || rawDirections.length > 0;
+    paintPlanRejection(isDemo, rawDirections.length, snap);
     if (!isDemo && APP.live.generatingPlan) {
       list.innerHTML = '<p class="wb-busy">正在生成故事方向…真实模型通常需要 30–90 秒，请稍候，页面会自动刷新结果。</p>';
     } else if (!isDemo && !snap.plan && !rawDirections.length) {
-      list.innerHTML = '<p class="wb-muted">还没有方向。先完成上方「传播任务设置」（内容形式、目标语言、传播平台必填），再点击「生成故事方向」。系统将只展示有依据的方向。</p>';
+      list.innerHTML = APP.live.planRejected
+        ? '<p class="wb-muted">这批方向都没有通过证据检查，详见下方说明与建议。</p>'
+        : '<p class="wb-muted">还没有方向。先完成上方「传播任务设置」（内容形式、目标语言、传播平台必填），再点击「生成故事方向」。系统将只展示有依据的方向。</p>';
     } else if (!rawDirections.length) {
       list.innerHTML = '<p class="wb-muted">暂无方向。</p>';
     } else {
@@ -1106,6 +1162,12 @@
       APP.live.candidateSettings = JSON.stringify(settings);
       APP.live.candidates = (res.data && res.data.candidates) || [];
       APP.live.evidenceIndex = (res.data && res.data.evidence_index) || null;
+      APP.live.planRejected = APP.live.candidates.length
+        ? null
+        : {
+            note: (res.data && res.data.note) || "没有证据充分的方向。",
+            rejected: (res.data && res.data.rejected_statuses) || [],
+          };
       if (!APP.live.candidates.length) {
         U.toast(res.data.note || "请补充相关证据", "bad");
       }
@@ -2451,6 +2513,7 @@
     bindDefine();
     bindGround();
     bindPlan();
+    bindPlanRecovery();
     bindCreate();
     bindAudit();
     bindApprove();

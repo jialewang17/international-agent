@@ -272,19 +272,39 @@ def _review_directions(task_id, body):
         session.planning = True
 
     try:
-        if feedback:
-            plans = [plan_service.revise_plan(task, prior, body.instruction, ground, pack)]
-        else:
-            plans = [c.plan for c in plan_service.generate_plan_candidates(task, ground, pack)]
-        # 模型偶发输出自创 target / 幻觉 evidence_id 时严格重试一次；每次仍走完整
-        # 校验，仍失败则原样 fail-closed，绝不伪造或放宽 Gate A 判定。
+        def _plans():
+            if feedback:
+                return [plan_service.revise_plan(task, prior, body.instruction, ground, pack)]
+            return [c.plan for c in plan_service.generate_plan_candidates(task, ground, pack)]
+
+        # 规划模型偶发输出不合法 JSON / 网络抖动：严格重试一次，仍失败则原样
+        # fail-closed，绝不伪造方案。
+        try:
+            plans = _plans()
+        except plan_service.PlanServiceError as exc:
+            if getattr(exc, "code", "") not in ("MODEL_OUTPUT_INVALID", "MODEL_CALL_FAILED"):
+                raise
+            logger.warning("plan generation retry after %s", exc.code)
+            plans = _plans()
+
+        # 模型偶发输出自创 target / 幻觉 evidence_id 时严格重试一次；仍失败的
+        # 候选按模型错误单独剔除，不再拖垮整批结果：只要有一个候选可用就照常
+        # 返回；全部失败时才把模型错误抛给用户（绝不把模型故障伪装成"证据不足"）。
+        model_errors = []
+
         def _assess(plan):
             try:
                 return gate_b_service.assess_candidate(task, plan, pack)
             except gate_b_service.GateBServiceError as exc:
-                if getattr(exc, "code", "") != "MODEL_OUTPUT_INVALID":
+                if getattr(exc, "code", "") not in ("MODEL_OUTPUT_INVALID", "MODEL_CALL_FAILED"):
                     raise
-                return gate_b_service.assess_candidate(task, plan, pack)
+                try:
+                    return gate_b_service.assess_candidate(task, plan, pack)
+                except gate_b_service.GateBServiceError as retry_exc:
+                    if getattr(retry_exc, "code", "") not in ("MODEL_OUTPUT_INVALID", "MODEL_CALL_FAILED"):
+                        raise
+                    model_errors.append(retry_exc)
+                    return ("MODEL_ERROR", str(retry_exc), [], [])
 
         # 多候选的证据评估按候选并行执行（每次评估独立构建模型客户端，
         # 互不共享状态）；结果与 plans 顺序一一对应，SUFFICIENT 判定逻辑不变。
@@ -303,6 +323,10 @@ def _review_directions(task_id, body):
                 )
             else:
                 rejected.append(result[0])
+        if not usable and model_errors:
+            # 全部候选都因模型故障失败：如实报模型错误（可重试），
+            # 不伪装成"证据不足"。
+            raise model_errors[0]
 
         with store.lock:
             _version(task_id, revision)
